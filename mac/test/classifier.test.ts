@@ -34,6 +34,15 @@ test("ignores unrelated numbers, money, years and phone numbers", () => {
   })), { category: "otp", otpCode: "482716" });
 });
 
+test("accepts year-shaped verification codes unless they appear in date or copyright context", () => {
+  assert.deepEqual(classifyNotification(sample({ text: "Use 2026 to verify your account" })),
+    { category: "otp", otpCode: "2026" });
+  for (const text of ["Code © 2026", "Code copyright 2026", "Code January 1, 2026",
+    "Code dated 01/01/2026", "Code dated 2026-01-01"]) {
+    assert.deepEqual(classifyNotification(sample({ text })), { category: "other" }, text);
+  }
+});
+
 test("detects missed calls by known dialer package or notification text", () => {
   for (const packageName of [
     "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",

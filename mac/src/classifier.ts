@@ -11,8 +11,8 @@ export type Classification = { category: "otp"; otpCode: string } |
   { category: Exclude<Category, "otp">; otpCode?: never };
 
 const otpContext = /\b(?:otp|code|verification|verify|passcode|pin|2fa|one[- ]time|log[- ]?in|sign[- ]?in|security code|auth)\b/i;
-const explicitCodeBefore = /\b(?:otp|code|passcode|pin)\s*(?:is\s+)?[:=]?\s*$/i;
-const explicitCodeAfter = /^\s+is\s+your\s+(?:(?:verification|security|login|sign[- ]?in|one[- ]time)\s+)?(?:otp|code|passcode|pin)\b/i;
+const dateBefore = /(?:©\s*|\b(?:in|copyright)\s+|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:\d{1,2},?\s+)?|\b\d{1,2}[/-])$/i;
+const dateAfter = /^[/-]\d{1,2}\b/;
 const dialers = new Set([
   "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",
   "com.android.incallui", "com.oneplus.dialer",
@@ -38,7 +38,7 @@ function extractOtp(title: string, text: string): string | undefined {
       const end = start + match[0].length;
       const before = field.slice(0, start);
       const looksLikeYear = /^(?:19|20)\d{2}$/.test(match[0]) &&
-        !explicitCodeBefore.test(before) && !explicitCodeAfter.test(field.slice(end));
+        (dateBefore.test(before) || dateAfter.test(field.slice(end)));
       if (looksLikeYear ||
           /\b(?:call|phone(?: number)?|mobile(?: number)?|tel)\s*[:=]?\s*$/i.test(before) ||
           excluded.some((part) => start < part.index + part[0].length && end > part.index)) continue;
