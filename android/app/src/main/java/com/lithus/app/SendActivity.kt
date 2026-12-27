@@ -20,7 +20,7 @@ import java.util.concurrent.FutureTask
 /** Connects to the Mac if needed, sends one item with visible progress, then closes. */
 abstract class SendActivity : AppCompatActivity() {
     protected sealed interface Item {
-        data class Text(val text: String) : Item
+        data class Text(val text: String, val opensLink: Boolean = true) : Item
         data class Files(val uris: List<Uri>) : Item
     }
 
@@ -63,7 +63,7 @@ abstract class SendActivity : AppCompatActivity() {
         worker = Thread {
             val result = try {
                 when (current) {
-                    is Item.Text -> sendText(current.text)
+                    is Item.Text -> sendText(current)
                     is Item.Files -> current.uris.forEach(::sendFile)
                 }
                 R.string.sent_to_mac
@@ -76,12 +76,12 @@ abstract class SendActivity : AppCompatActivity() {
         }.apply { start() }
     }
 
-    private fun sendText(text: String) {
-        val link = webLink(text)
+    private fun sendText(item: Item.Text) {
+        val link = if (item.opensLink) webLink(item.text) else null
         val message = if (link != null) {
             JSONObject().put("type", "link").put("url", link)
         } else {
-            JSONObject().put("type", "clipboard").put("text", text)
+            JSONObject().put("type", "clipboard").put("text", item.text)
         }
         tracked { id, delivery ->
             post(message.put("id", id))
@@ -201,6 +201,6 @@ class ClipboardActivity : SendActivity() {
         read = true
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        send(text?.takeIf { it.isNotBlank() }?.let(Item::Text))
+        send(text?.takeIf { it.isNotBlank() }?.let { Item.Text(it, opensLink = false) })
     }
 }
