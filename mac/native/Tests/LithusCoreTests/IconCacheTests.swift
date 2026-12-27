@@ -5,7 +5,8 @@ import XCTest
 final class IconCacheTests: XCTestCase {
     @MainActor
     func testPNGIsWrittenUnchangedAndInvalidated() async throws {
-        let cache = IconCache(relay: mockRelay())
+        let cache = makeCache()
+        defer { cache.cleanup() }
         let first = try await cache.icon(for: "sample.app")
         let again = try await cache.icon(for: "sample.app")
         XCTAssertEqual(again.pngURL, first.pngURL)
@@ -21,7 +22,8 @@ final class IconCacheTests: XCTestCase {
 
     @MainActor
     func testRelaySVGRasterizesToVisible128PixelPNG() async throws {
-        let cache = IconCache(relay: mockRelay())
+        let cache = makeCache()
+        defer { cache.cleanup() }
         let icon = try await cache.icon(for: "sample.svg")
         let data = try Data(contentsOf: icon.pngURL)
         XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4e, 0x47])
@@ -40,5 +42,28 @@ final class IconCacheTests: XCTestCase {
         XCTAssertThrowsError(try IconCache.pngData(from: .init(data: Data(), mimeType: "image/png")))
         XCTAssertThrowsError(try IconCache.pngData(from: .init(data: Data(), mimeType: "image/svg+xml")))
         XCTAssertThrowsError(try IconCache.pngData(from: .init(data: samplePNG, mimeType: "image/jpeg")))
+    }
+
+    @MainActor
+    func testCleanupRemovesDeterministicDirectoryAndIsSafeWhenRepeated() async throws {
+        let cache = makeCache()
+        defer { cache.cleanup() }
+        cache.cleanup()
+        let icon = try await cache.icon(for: "sample.app")
+        let directory = icon.pngURL.deletingLastPathComponent()
+        XCTAssertEqual(directory.lastPathComponent, "lithus-icon-cache")
+        cache.cleanup()
+        cache.cleanup()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        let rebuilt = try await cache.icon(for: "sample.app")
+        XCTAssertEqual(rebuilt.pngURL.deletingLastPathComponent(), directory)
+    }
+
+    @MainActor
+    private func makeCache() -> IconCache {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: base) }
+        return IconCache(relay: mockRelay(), directory: base)
     }
 }

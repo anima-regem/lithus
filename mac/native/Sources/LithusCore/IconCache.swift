@@ -29,11 +29,7 @@ public final class IconCache {
 
     public init(relay: RelayClient, directory: URL = FileManager.default.temporaryDirectory) {
         self.relay = relay
-        self.directory = directory.appendingPathComponent("LithusIcons-\(UUID().uuidString)", isDirectory: true)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+        self.directory = directory.appendingPathComponent("lithus-icon-cache", isDirectory: true)
     }
 
     public func version(for packageName: String) -> UInt64 {
@@ -75,6 +71,16 @@ public final class IconCache {
             try? FileManager.default.removeItem(at: entry.pngURL)
         }
         versions[packageName, default: 0] &+= 1
+    }
+
+    public func cleanup() {
+        for packageName in Set(entries.keys).union(pending.keys) {
+            versions[packageName, default: 0] &+= 1
+        }
+        for task in pending.values { task.cancel() }
+        pending.removeAll()
+        entries.removeAll()
+        try? FileManager.default.removeItem(at: directory)
     }
 
     static func pngData(from icon: RelayClient.Icon) throws -> Data {
