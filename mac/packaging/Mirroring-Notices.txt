@@ -1,0 +1,16 @@
+Lithus includes the official scrcpy 5.2 macOS release binaries. The scrcpy
+Apache 2.0 license is in each runtime's scrcpy/LICENSE. ADB-NOTICE.txt is
+from Google's Android SDK Platform-Tools 37.0.4 release.
+
+The scrcpy executable statically links FFmpeg and libusb, which are
+licensed under the GNU Lesser General Public License (see LGPL-2.1.txt).
+The Source directory contains the exact source releases for scrcpy and
+its bundled native libraries, including SDL and dav1d and their licenses.
+
+To rebuild or relink scrcpy, extract its source release and follow the
+macOS build job for your architecture in .github/workflows/release.yml.
+It lists the build prerequisites and invokes release/build_macos.sh
+(aarch64 for Apple silicon, x86_64 for Intel). The scripts in app/deps
+build the statically linked libraries. To substitute a modified library,
+extract it in app/deps/work/sources using the directory name in its build
+script before running the build from a clean source checkout.
