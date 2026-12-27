@@ -229,8 +229,10 @@ export function createBatteryMonitor({
   }
 
   async function readStatsStart(serial: string): Promise<number | undefined> {
-    // The live check-in battery row stores epoch milliseconds, unlike the human-readable clock.
-    const output = await shell(serial, ["dumpsys", "batterystats", "-c", "--charged"]);
+    // Read the live epoch timestamp without sending retained battery history over ADB.
+    const output = await shell(serial, [
+      "set -o pipefail; dumpsys batterystats -c --charged | sed -n '/^[0-9][0-9]*,0,l,bt,/p'",
+    ]);
     const start = Number(/^\d+,0,l,bt,(?:\d+,){5}(\d+)(?:,|\r?$)/m.exec(output)?.[1]);
     return Number.isSafeInteger(start) && start > 0 ? start : undefined;
   }

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { promisify } from "node:util";
 import { BatteryError, createBatteryMonitor, parseBatteryStats } from "../src/battery.js";
 
 const serial = "emulator-5554";
@@ -88,6 +90,8 @@ async function fixture(t: TestContext) {
     reset: "Battery stats reset.\n",
     charged: report,
     checkin: "9,0,l,bt,0,183845678,20000000,187200000,30000000,1798376499000,0,0,4800",
+    checkinHistory: false,
+    checkinExitCode: 0,
   };
   const create = () => createBatteryMonitor({ configDir, now: () => 1798347699000, runner: {
     async execFile(file, args) {
@@ -106,7 +110,20 @@ async function fixture(t: TestContext) {
         return outputs.app;
       }
       if (args[5] === "--reset") return outputs.reset;
-      if (args[5] === "-c") return outputs.checkin;
+      if (args[3].includes("dumpsys batterystats -c ") || args[5] === "-c") {
+        if (!outputs.checkinHistory) return outputs.checkin;
+        const script = `summary=$1
+          exit_code=$2
+          dumpsys() {
+            yes '9,h,0,+running,+screen,+wake_lock=retained-history-entry' | head -n 100000
+            printf '%s\\n' "$summary"
+            return "$exit_code"
+          }
+          ${args.slice(3).join(" ")}`;
+        return (await promisify(execFile)("sh", ["-c", script, "sh", outputs.checkin, String(outputs.checkinExitCode)], {
+          maxBuffer: 4 * 1024 * 1024,
+        })).stdout;
+      }
       if (args[5] === "--charged" && args[6] === "com.lithus.app" && outputs.allUsers === "package:com.lithus.app uid:1010195") {
         return "Unknown package: com.lithus.app\n";
       }
@@ -196,6 +213,35 @@ test("reports time on external power without changing the daily estimate", () =>
   const entirelyUnplugged = output.replace("2d 3h 34m 5s 678ms realtime", "2d 3h 4m 5s 678ms realtime");
   assert.equal(parseBatteryStats(entirelyUnplugged).timeOnExternalPowerMs, 0);
   assert.equal(parseBatteryStats(report).timeOnExternalPowerMs, undefined);
+});
+
+test("reads the live summary after more than 4 MiB of battery history", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.checkinHistory = true;
+  await create().start(serial);
+  const baseline = outputs.checkin;
+
+  outputs.checkin = baseline.replace("1798376499000", "1798380099000");
+  assert.equal((await create().measure()).result.status, "reset");
+  outputs.checkin = baseline;
+  assert.equal((await create().measure()).result.status, "ok");
+});
+
+test("still reads the estimate if check-in output has no battery summary", async (t) => {
+  const { create, outputs } = await fixture(t);
+  await create().start(serial);
+  outputs.checkinHistory = true;
+  outputs.checkin = "";
+  assert.equal((await create().measure()).result.status, "ok");
+});
+
+test("keeps the measurement active if the check-in command fails", async (t) => {
+  const { create, outputs } = await fixture(t);
+  const { session } = await create().start(serial);
+  outputs.checkinHistory = true;
+  outputs.checkinExitCode = 1;
+  await assert.rejects(create().measure(), (error) => error instanceof BatteryError && error.status === 503);
+  assert.deepEqual((await create().getStatus()).session, session);
 });
 
 test("detects a reset after an unplugged baseline or after a short reading", async (t) => {
