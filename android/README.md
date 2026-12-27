@@ -10,9 +10,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-Android compilation has not been run on the Linux development VM, which does not
-have the Android SDK installed. The app has not been run on an emulator or phone.
-Unredacted OTP delivery on Android 15+ is not verified on an emulator or device.
+The debug APK was built on Linux and installed and opened on an Android 15
+(API 35) emulator. An injected SMS generated a Google Messages notification that
+Android redacted before association. After approving a second emulator as the
+Bluetooth companion and toggling Notification Access, a fresh SMS notification
+reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
+Mac Bluetooth pairing have not been verified.
 
 ## Try pairing and forwarding
 

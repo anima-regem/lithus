@@ -2,7 +2,7 @@
 
 **Version:** 0.1.0  
 **Repository:** https://github.com/anima-regem/lithus  
-**Protocol Status:** Implemented in `mac/` and `android/` (commit `dcd1d61`; encrypted traffic verified on macOS via simulated phone client; real-phone and Android 15+ OTP delivery unverified)  
+**Protocol Status:** Implemented in `mac/` and `android/` (encrypted traffic verified on macOS via a simulated phone client at `dcd1d61`; Android 15 OTP delivery verified on an emulator against a Linux-hosted relay; real-phone pairing and delivery unverified)
 
 ---
 
@@ -123,7 +123,7 @@ All dashboard/admin HTTP routes and `/ws/dashboard` listen on `127.0.0.1:<dashbo
 
 ## 5. HTTP & Dashboard WebSocket API Reference
 
-- **Payload limit:** `16 KiB` (`16384` bytes) for both HTTP JSON bodies (`413` on overflow) and WebSocket frames (`maxPayload`).
+- **Payload limit:** `32 KiB` (`32768` bytes) for both HTTP JSON bodies (`413` and connection close on overflow) and WebSocket frames (`maxPayload`).
 - **HTTP request timeout:** `15000ms`.
 - **Default security headers:** `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
 
@@ -132,13 +132,13 @@ All dashboard/admin HTTP routes and `/ws/dashboard` listen on `127.0.0.1:<dashbo
 | Method & Path | Listener | Request Body | Response (`200 OK`) |
 |---|---|---|---|
 | `GET /` | Dashboard (`127.0.0.1:8766`) | — | Offline dashboard HTML with `Referrer-Policy: no-referrer` and strict CSP (`default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`). |
-| `GET /api/status` | Dashboard | — | `{ name, version, lanIp, port, dashboardPort, pairingUri, key, pin, qrSvg, connectedDevices, settings }` |
+| `GET /api/status` | Dashboard | — | `{ name, version, lanIp, port, dashboardPort, pairingUri, key, pin, qrSvg, connectedDevices, settings }`; refreshes the advertised LAN address and pairing QR when the address changes. |
 | `POST /api/settings` | Dashboard | Partial `{ autoCopyOtp?, soundEnabled?, mutedApps? }` | Updated `Settings` object; broadcasts `{ type: "status", payload }` to dashboards. |
 | `POST /api/key/regenerate` | Dashboard | — | Updated `Status` object; disconnects all phones with close code `4001`. |
 | `GET /api/notifications` | Dashboard | — | `FeedEntry[]` (newest first, max 200). |
 | `DELETE /api/notifications` | Dashboard | — | `[]`; clears feed and broadcasts `{ type: "cleared" }`. |
 | `POST /api/test` | Dashboard | `{ "type": "otp" \| "missed_call" }` | Created sample `FeedEntry`. |
-| `POST /api/notify` | TLS LAN (`0.0.0.0:8765`) | `{ ts, nonce, iv, ct }` (AES-256-GCM encrypted `IncomingNotification`) | Created `FeedEntry` (`401` on invalid/replayed/expired auth, `400` on invalid payload, `413` if > 16 KiB). |
+| `POST /api/notify` | TLS LAN (`0.0.0.0:8765`) | `{ ts, nonce, iv, ct }` (AES-256-GCM encrypted `IncomingNotification`) | Created `FeedEntry` (`401` on invalid/replayed/expired auth, `400` on invalid payload, `413` and connection close if > 32 KiB). |
 
 ### 5.2 Dashboard WebSocket (`ws://127.0.0.1:<dashboardPort>/ws/dashboard`)
 - **Access:** Loopback dashboard listener only (`isLocal`; `403` otherwise).
@@ -190,10 +190,10 @@ Notifications are classified in strict priority order:
 1. **`otp`:**
    - Requires at least one context keyword in `title` or `text`: `otp`, `code`, `verification`, `verify`, `passcode`, `pin`, `2fa`, `one-time`, `login`, `sign-in`, `security code`, `auth` (case-insensitive word boundaries).
    - Extracts standalone 4–8 digit sequences (`/(?<![\p{L}\p{N}])\d{4,8}(?![\p{L}\p{N}])/gu`).
-   - Excludes 4-digit years (`19xx`/`20xx`), numbers preceded by `call`/`phone`/`mobile`/`tel`, currency amounts (`$`, `€`, `£`, `₹`, `¥`, `USD`, `EUR`, `GBP`, `INR`, `CAD`, `AUD`), and international phone numbers (`+...`).
+   - Excludes year-shaped numbers (`19xx`/`20xx`) in date or copyright context, phone numbers and masked phone suffixes (such as `ending in 1234` or `****1234`), and currency amounts (`$`, `€`, `£`, `₹`, `¥`, `USD`, `EUR`, `GBP`, `INR`, `CAD`, `AUD`). A year-shaped verification code remains eligible outside date or copyright context.
    - Selects the candidate with the smallest character distance to a context keyword.
 2. **`missed_call`:**
-   - `packageName` (lowercased) is in known dialers (`com.google.android.dialer`, `com.android.server.telecom`, `com.samsung.android.dialer`, `com.android.incallui`, `com.oneplus.dialer`), **or** `title` + `text` matches `/\bmissed\s+call/i`.
+   - `packageName` (lowercased) is in known dialers (`com.google.android.dialer`, `com.android.server.telecom`, `com.samsung.android.dialer`, `com.android.incallui`, `com.oneplus.dialer`), **or** `title` + `text` matches `/\bmissed\s+calls?\b/i`.
 3. **`message`:**
    - `packageName` (lowercased) is in known messengers (`com.whatsapp`, `com.whatsapp.w4b`, `com.google.android.apps.messaging`, `com.android.messaging`, `com.samsung.android.messaging`, `org.thoughtcrime.securesms`, `org.telegram.messenger`, `com.slack`, `com.facebook.orca`, `com.discord`, `com.microsoft.teams`), **or** `appName` matches known messenger names.
 4. **`other`:** Fallback category.
@@ -216,8 +216,8 @@ Notifications are classified in strict priority order:
   - 256-bit pairing key + HMAC-SHA256 challenge-response authenticates Android clients without sending the key in URLs or headers.
   - AES-256-GCM application framing with per-direction monotonic sequence numbers (WebSocket) and 60s window + nonce replay protection (HTTPS).
   - Separate loopback-only dashboard listener (`127.0.0.1:8766`) with Host/Origin checks and CSP.
-  - Strict input validation, 16 KiB payload caps, `execFile` subprocess calls, `0600` permissions on `config.json` and `identity.pem`, and in-memory-only feed.
+  - Strict input validation, 32 KiB payload caps, `execFile` subprocess calls, `0600` permissions on `config.json` and `identity.pem`, and in-memory-only feed.
 - **Current caveats:**
   - Designed for local networks; do not expose port `8765` to the public internet.
   - Encrypted LAN traffic at `dcd1d61` has been verified on macOS using a simulated phone client (OTP and missed call notifications, clipboard copy, and refusal of unencrypted or wrongly keyed messages); real-phone testing is still pending.
-  - Android 15+ sensitive notification / OTP delivery remains unverified.
+  - On Android 15+, Lithus uses a user-approved Bluetooth Companion Device Manager association to qualify for unredacted OTP access. An API 35 emulator relayed a full Google Messages OTP over encrypted Wi-Fi after association with a second emulator and a Notification Access refresh; Android redacted the pre-association control. Bluetooth discovery of a real Mac remains unverified.

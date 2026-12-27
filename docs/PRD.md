@@ -43,7 +43,7 @@ Existing alternatives each carry trade-offs:
 ### 4.1 Mac Companion (`mac/`)
 - **One-click launch:** Double-clicking `mac/start-mac.command` (or running from Terminal) installs dependencies, compiles, starts the TLS LAN listener (`:8765`) and loopback dashboard (`127.0.0.1:8766`), and opens the dashboard at `http://127.0.0.1:8766`.
 - **Native macOS notifications:** Deliver incoming notifications to macOS Notification Center with optional default notification sound.
-- **Automatic OTP extraction & clipboard copy:** Detect 4–8 digit OTP codes in notifications containing verification context (excluding years, currency amounts, and phone numbers) and copy the code to the macOS clipboard when `autoCopyOtp` is enabled.
+- **Automatic OTP extraction & clipboard copy:** Detect 4–8 digit OTP codes in notifications containing verification context (excluding numbers in date or copyright context, currency amounts, and phone numbers) and copy the code to the macOS clipboard when `autoCopyOtp` is enabled.
 - **Notification categorization:** Classify notifications into four categories—`otp`, `missed_call`, `message`, and `other`—for clear visual treatment in the dashboard.
 - **Local web dashboard (`127.0.0.1:8766`):**
   - Display live notification feed (in-memory, up to 200 most recent entries, clearable).
@@ -78,7 +78,7 @@ Existing alternatives each carry trade-offs:
 ## 6. Known Gaps & Verification Status (v0.1)
 
 - **macOS encrypted traffic verification:** Verified on macOS at `dcd1d61` using a simulated phone client (OTP and missed call notifications, clipboard copy, and refusal of unencrypted or wrongly keyed messages); end-to-end testing with a real Android phone is still pending.
-- **Android 15+ OTP access:** Android may redact sensitive notification content (including OTPs) on Android 15+; handling for Android 15+ OTP access is still in progress.
+- **Android 15+ OTP access:** The Android debug APK installed and opened on an API 35 emulator. A fresh Google Messages notification from a test SMS retained its OTP after a user-approved Bluetooth association with a second emulator and a Notification Access refresh; Android redacted the pre-association control. Physical phone and Mac Bluetooth pairing are still unverified.
 
 ## 7. Non-Goals (v0.1)
 
