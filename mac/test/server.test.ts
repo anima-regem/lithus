@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
+import { get } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -153,8 +154,16 @@ test("quick tests populate a newest-first feed and muted apps do not alert", asy
 });
 
 test("protects dashboard routes and socket against nonlocal origins and host rebinding", async (t) => {
-  const { api, ws } = await fixture(t);
-  assert.equal((await api("/api/status", "GET", undefined, { Host: "other.example" })).status, 403);
+  const { api, port, ws } = await fixture(t);
+  const status = await new Promise<number | undefined>((resolve, reject) => {
+    get({
+      hostname: "127.0.0.1", port, path: "/api/status", headers: { Host: "other.example" },
+    }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).once("error", reject);
+  });
+  assert.equal(status, 403);
   assert.equal((await api("/api/test", "POST", { type: "otp" }, { Origin: "https://other.example" })).status, 403);
   const socket = new WebSocket(ws + "/ws/dashboard", { origin: "https://other.example" });
   const [error] = await once(socket, "error");

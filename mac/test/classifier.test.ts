@@ -12,6 +12,7 @@ test("extracts four, six and eight digit OTPs, including leading zeros and title
     ["One-time PIN", "Use 8214 to verify your account.", "8214"],
     ["Security code", "04138570", "04138570"],
     ["482716", "This is your sign-in code.", "482716"],
+    ["Bank SMS", "Your code is 2048. Do not share it.", "2048"],
   ]) {
     assert.deepEqual(classifyNotification(sample({ title, text })), { category: "otp", otpCode });
   }
@@ -22,7 +23,7 @@ test("extracts four, six and eight digit OTPs, including leading zeros and title
 
 test("ignores unrelated numbers, money, years and phone numbers", () => {
   for (const text of [
-    "", "Invoice #713642", "OTP verification charge: $4500", "Verification in 2026",
+    "", "Invoice #713642", "OTP verification charge: $4500", "Verification in 2026", "Code expires in 2026",
     "Verify by calling +1 (415) 555-0132", "Code support phone number: 33558877",
     "Login from 415-555-0132", "Verification charge: 4500 USD", "Code AB1234CD",
   ]) {
