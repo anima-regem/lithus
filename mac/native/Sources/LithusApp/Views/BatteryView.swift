@@ -131,6 +131,11 @@ struct BatteryView: View {
                     LabeledContent("Minimum time on battery", value: duration(result.minDurationMs))
                 }
             }
+            if let powered = result.timeOnExternalPowerMs, powered > 0 {
+                Label("Android recorded \(duration(powered)) on external power. Time plugged in is not counted in the daily estimate.",
+                      systemImage: "powerplug")
+                    .foregroundStyle(GlassTheme.secondaryText)
+            }
             Divider()
             LabeledContent("Estimated use", value: result.estimatedMah.map { "\($0.formatted(.number.precision(.significantDigits(1...10)))) mAh" } ?? "Not reported")
             LabeledContent("Battery capacity", value: result.capacityMah.map { "\($0.formatted()) mAh" } ?? "Not reported")

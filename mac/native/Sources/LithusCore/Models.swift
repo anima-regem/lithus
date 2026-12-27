@@ -111,6 +111,7 @@ public struct BatteryMeasurementResult: Decodable, Equatable, Sendable {
     public let estimatedMah: Double?
     public let capacityMah: Double?
     public let timeOnBatteryMs: Int64?
+    public let timeOnExternalPowerMs: Int64?
     public let uid: String?
     public let startClockTime: String?
     public let currentlyOnBattery: Bool?

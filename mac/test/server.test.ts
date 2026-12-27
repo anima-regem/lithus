@@ -397,8 +397,10 @@ test("battery routes are local, validate input and persist completed readings", 
       if (args[3] === "pm") return "package:com.lithus.app uid:10173";
       if (args[3] === "getprop") return "device-id";
       if (args[5] === "--reset") return "Battery stats reset.";
+      if (args[5] === "-c") return "9,0,l,bt,0,7200000,3600000,8000000,7200000,1798376499000,0,0,4800";
       assert.deepEqual(args, ["-s", serial, "shell", "dumpsys", "batterystats", "--charged", "com.lithus.app"]);
       return "  Time on battery: 2h 0ms (90.0%) realtime, 1h 0ms (50.0%) uptime\n" +
+        "  Total run time: 2h 13m 20s 0ms realtime, 2h 0ms uptime\n" +
         "  Estimated power use (mAh):\n    Capacity: 4800, Computed drain: 230\n    UID u0a173: 2\n";
     },
   });
@@ -427,6 +429,7 @@ test("battery routes are local, validate input and persist completed readings", 
   assert.equal(session, null);
   assert.equal(result.status, "ok");
   assert.equal(result.percentPer24Hours, 0.5);
+  assert.equal(result.timeOnExternalPowerMs, 800_000);
   assert.deepEqual(await (await api(path + "cancel", "POST", {})).json(), { session: null, lastResult: result });
 });
 

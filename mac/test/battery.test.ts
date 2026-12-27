@@ -53,7 +53,7 @@ test("short, reset and missing readings never have a percentage", () => {
   const cases = [
     [report.replace("2d 3h 4m 5s 678ms", "14m 59s 999ms"), { uid: 10173 }, "too_short"],
     [report.replace("2d 3h 4m 5s 678ms", "0ms"), { uid: 10173 }, "reset"],
-    [report, { uid: 10173, startClockTime: "2026-12-27-12-01-39" }, "reset"],
+    [report, { uid: 10173, baselineStatsStartMs: 1798372899000, statsStartMs: 1798376499000 }, "reset"],
     [report, { uid: 10174, appInstalled: false }, "missing_app"],
     ["Unknown package: com.lithus.app\n", {}, "missing_app"],
     ["", { uid: 10173 }, "missing_data"],
@@ -69,7 +69,8 @@ test("short, reset and missing readings never have a percentage", () => {
     assert.ok(!("percentPer24Hours" in measured));
   }
   const justEnough = report.replace("2d 3h 4m 5s 678ms", "15m 0ms");
-  assert.equal(parseBatteryStats(justEnough, { uid: 10173, startClockTime }).status, "ok");
+  assert.equal(parseBatteryStats(justEnough, { uid: 10173, baselineStatsStartMs: 1798376499000,
+    statsStartMs: 1798376499000 }).status, "ok");
   assert.equal(parseBatteryStats(justEnough.replace("15m 0ms", "500ms"), { uid: 10173, minDurationMs: 500 }).status, "ok");
 });
 
@@ -86,6 +87,7 @@ async function fixture(t: TestContext) {
     allUsers: undefined as string | Error | undefined,
     reset: "Battery stats reset.\n",
     charged: report,
+    checkin: "9,0,l,bt,0,183845678,20000000,187200000,30000000,1798376499000,0,0,4800",
   };
   const create = () => createBatteryMonitor({ configDir, now: () => 1798347699000, runner: {
     async execFile(file, args) {
@@ -104,6 +106,7 @@ async function fixture(t: TestContext) {
         return outputs.app;
       }
       if (args[5] === "--reset") return outputs.reset;
+      if (args[5] === "-c") return outputs.checkin;
       if (args[5] === "--charged" && args[6] === "com.lithus.app" && outputs.allUsers === "package:com.lithus.app uid:1010195") {
         return "Unknown package: com.lithus.app\n";
       }
@@ -168,7 +171,31 @@ test("accepts Android's initial reset on unplugging a charged phone", async (t) 
   outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
   await create().start(serial);
   outputs.charged = report.replace(startClockTime, "2026-12-27-13-02-00");
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
   assert.equal((await create().measure()).result.status, "ok");
+});
+
+test("accepts a timezone shift but detects a real reset in the check-in clock", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.charged = report.replace("currently on battery: false", "currently on battery: true");
+  await create().start(serial);
+  outputs.charged = report.replace(startClockTime, "2026-12-27-21-01-39");
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798380099000");
+  assert.equal((await create().measure()).result.status, "reset");
+  outputs.checkin = outputs.checkin.replace("1798380099000", "1798376499000");
+  assert.equal((await create().measure()).result.status, "ok");
+});
+
+test("reports time on external power without changing the daily estimate", () => {
+  const output = report.replace(`  Start clock time: ${startClockTime}`,
+    `  Total run time: 2d 3h 34m 5s 678ms realtime, 9h 15ms uptime\n  Start clock time: ${startClockTime}`);
+  const result = parseBatteryStats(output, { uid: 10173 });
+  assert.ok(result.status === "ok");
+  assert.equal(result.timeOnExternalPowerMs, 30 * 60_000);
+  assert.equal(result.percentPer24Hours, (20.3 / 4800) * 100 * (86_400_000 / 183_845_678));
+  const entirelyUnplugged = output.replace("2d 3h 34m 5s 678ms realtime", "2d 3h 4m 5s 678ms realtime");
+  assert.equal(parseBatteryStats(entirelyUnplugged).timeOnExternalPowerMs, 0);
+  assert.equal(parseBatteryStats(report).timeOnExternalPowerMs, undefined);
 });
 
 test("detects a reset after an unplugged baseline or after a short reading", async (t) => {
@@ -179,14 +206,18 @@ test("detects a reset after an unplugged baseline or after a short reading", asy
   outputs.charged = report.replace("currently on battery: false", "currently on battery: true");
   await create().start(serial);
   outputs.charged = chargedReset;
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
   assert.equal((await create().measure()).result.status, "reset");
   await create().cancel();
 
   outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
+  outputs.checkin = outputs.checkin.replace("1798376520000", "1798376499000");
   await create().start(serial);
   outputs.charged = chargedReset.replace("2d 3h 4m 5s 678ms", "30s 0ms");
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
   assert.equal((await create().measure()).result.status, "too_short");
   outputs.charged = laterReset;
+  outputs.checkin = outputs.checkin.replace("1798376520000", "1798379100000");
   assert.equal((await create().measure()).result.status, "reset");
 });
 
@@ -194,6 +225,7 @@ test("rejects a battery start time earlier than the plugged-in baseline", async 
   const { create, outputs } = await fixture(t);
   await create().start(serial);
   outputs.charged = report.replace(startClockTime, "2026-12-26-13-01-39");
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798290099000");
   assert.equal((await create().measure()).result.status, "reset");
 });
 
@@ -217,7 +249,7 @@ test("reads Lithus in a secondary profile when filtered batterystats cannot reso
   assert.equal(result.status, "ok");
   assert.equal(result.uid, "u10a195");
   assert.equal(result.estimatedMah, 20.3);
-  assert.deepEqual(calls.at(-1), ["-s", serial, "shell", "dumpsys", "batterystats", "--charged"]);
+  assert.deepEqual(calls.at(-2), ["-s", serial, "shell", "dumpsys", "batterystats", "--charged"]);
 });
 
 test("reads all installed Lithus UIDs rather than attributing usage to unrelated apps", async (t) => {
