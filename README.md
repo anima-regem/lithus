@@ -126,10 +126,12 @@ independent of Lithus; disable debugging when you no longer need it.
 ## Architecture and protocol
 
 The Android notification listener forwards new notifications while forwarding
-is enabled and the Mac is connected. Ongoing, foreground-service, group
+is enabled. Ongoing, foreground-service, group
 summary, and Lithus notifications are excluded, except incoming calls. Updates
-that only add your own message to a conversation are also skipped. The phone does not backfill
-or persist notifications while offline. The companion classifies notifications,
+that only add your own message to a conversation are also skipped. Until the Mac
+acknowledges them, up to 200 notifications are kept in app-private storage and
+resent in order; turning forwarding off or disconnecting discards them. A queued call is dropped once it can no
+longer be declined, including after an app restart, which also removes queued reply offers. The companion classifies notifications,
 keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
 effects, but leaves its notifications in the feed.
@@ -199,7 +201,7 @@ only as encrypted WebSocket frames:
 | Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
 | Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
 | Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
-| Phone to Mac | `{"type":"app_icon","packageName":"…","mime":"image/png","data":"<base64>"}` for an app with a forwarded notification; queued once per app per connection |
+| Phone to Mac | `{"type":"app_icon","packageName":"…","mime":"image/png","data":"<base64>"}` sent when an `ack` asks for it with `needIcon`, once per app each time the Mac companion runs |
 | Phone to Mac | `{"type":"result","requestId":"…","ok":true}`, or `"ok":false` with `"reason":"locked"` when the reply action requires unlocking or `"reason":"gone"` when the notification can no longer be acted on |
 | Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
 
@@ -207,9 +209,14 @@ Nothing is queued for a disconnected phone. The Mac waits 10 seconds for a
 result; without one, the action may or may not have happened.
 
 `timestamp` is Unix epoch milliseconds; the server uses the receipt time if it
-is absent. Android sends `{"type":"ping"}` to check the connection, and the
-server responds with `{"type":"pong"}`. Invalid device messages receive
-`{"type":"error","error":"Invalid device message"}`.
+is absent. A notification message also carries a unique `id` and `ageMs`,
+the time it has waited on the phone. The server replies
+`{"type":"ack","id":"…"}` (with `"needIcon":true` if it wants that app's icon), ignores a repeated `id`, and does not auto-copy a
+code older than 10 minutes. Android sends `{"type":"ping"}` once to check the
+connection when the phone's screen turns on, the app is opened, something is shared or
+Wi-Fi returns, and the server responds
+with `{"type":"pong"}`. Invalid device messages receive
+`{"type":"error","error":"Invalid device message","id":"…"}` and are not resent.
 
 Sharing uses the same encrypted frames. Each item has an `id` of up to 64
 characters:
@@ -268,6 +275,17 @@ one-time code, PIN, or similar context (excluding likely currency, year,
 and phone numbers). Next it checks missed calls by known Android dialer
 package or “missed call” text, then checks common messaging apps. Categories
 are `otp`, `missed_call`, `message`, and `other`.
+
+## Battery
+
+Lithus sends no periodic traffic: an idle connection costs no packets or
+wakeups. The phone checks the connection when its screen turns on, you open
+the app or share something, so a connection that died while it slept is replaced then;
+until then, items sent from the Mac may fail. While the Mac is unreachable and notifications are waiting, the
+phone retries with an inexact alarm that backs off from 1 to 15 minutes, so
+delivery after the Mac returns can take that long (longer in deep Doze) unless
+a new notification or a Wi-Fi reconnect triggers it sooner. Update the Mac
+companion and the Android app together.
 
 ## Privacy and local network
 

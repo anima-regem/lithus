@@ -63,7 +63,10 @@ class MainActivity : AppCompatActivity() {
         binding.pinInput.setText(savedPairing?.pin.orEmpty())
         binding.deviceNameInput.setText(config.deviceName)
         binding.forwardingSwitch.isChecked = config.enabled
-        binding.forwardingSwitch.setOnCheckedChangeListener { _, checked -> config.enabled = checked }
+        binding.forwardingSwitch.setOnCheckedChangeListener { _, checked ->
+            config.enabled = checked
+            if (!checked) LithusRelayClient.clearPending()
+        }
 
         binding.grantAccess.setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -81,7 +84,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
+        LithusRelayClient.probe()
         LithusRelayClient.addListener(connectionListener)
     }
 
@@ -155,7 +159,7 @@ class MainActivity : AppCompatActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         binding.pairingFeedback.text = ""
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
     }
 
     private fun toggleConnection() {
@@ -176,7 +180,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         binding.pairingFeedback.text = ""
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
     }
 
     private fun setUpTileButton() {

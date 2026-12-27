@@ -55,7 +55,7 @@
   - `DASHBOARD_PORT`: Integer `1..65535` (loopback dashboard port, default `8766`).
   - `LITHUS_CONFIG_DIR`: Overrides `~/.lithus`.
   - `--no-open`: Prevents automatically opening `http://127.0.0.1:<dashboardPort>` on macOS startup.
-- **Feed persistence:** None. The notification feed is held in memory (capped at 200 entries, newest first) and discarded on process exit. Android does not backfill or persist notifications while offline.
+- **Feed persistence:** None. The notification feed is held in memory (capped at 200 entries, newest first) and discarded on process exit. Android keeps up to 200 unacknowledged notifications in app-private storage, resends them in order, and discards them when forwarding is turned off or the phone is disconnected.
 
 ### 3.3 `config.json` Schema
 
@@ -103,8 +103,10 @@
   - Cipher: **AES-256-GCM** using the 256-bit pairing key, a fresh random 12-byte IV per message, a 16-byte authentication tag appended to `ct`, and UTF-8 decimal `String(seq)` as Additional Authenticated Data (AAD).
   - Cleartext, tampered, or replayed frames are rejected with WebSocket close code `4003`.
 - **Plaintext messages inside encrypted frames:**
-  - Phone → Mac: `{"type":"notification","payload":IncomingNotification}` or `{"type":"ping"}`
-  - Mac → Phone: `{"type":"pong"}` or `{"type":"error","error":"Invalid device message"}`
+  - Phone → Mac: `{"type":"notification","id":"<unique>","ageMs":<milliseconds queued>,"payload":IncomingNotification}` or `{"type":"ping"}` (sent once when the phone's screen turns on, the app is opened, something is shared or Wi-Fi returns, never periodically)
+  - Phone → Mac, after an `ack` with `needIcon`: `{"type":"app_icon",…}`
+  - Mac → Phone: `{"type":"ack","id":"…","needIcon":true?}`, `{"type":"pong"}` or `{"type":"error","error":"Invalid device message","id":"…"}`
+  - The Mac ignores a repeated `id` and does not auto-copy a code whose `ageMs` exceeds 10 minutes.
 
 ### 4.3 HTTPS Notification Ingest (`POST /api/notify`)
 - **Endpoint:** `https://<lanIp>:<port>/api/notify` (TLS LAN listener only; clients must verify the pinned Mac certificate).

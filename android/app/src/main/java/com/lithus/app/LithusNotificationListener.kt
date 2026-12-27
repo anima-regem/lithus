@@ -16,7 +16,7 @@ class LithusNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         LithusRelayClient.commandHandler = commands
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
     }
 
     override fun onListenerDisconnected() {
@@ -44,9 +44,11 @@ class LithusNotificationListener : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
         val appName = resolveAppName(sbn.packageName)
         val replyId = replyAction(notification)?.let { register(sbn, conversationIdentity(notification), call = false).id }
-        if (LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime, replyId = replyId)) {
-            forwardAppIcon(sbn.packageName)
-        }
+        LithusRelayClient.refresh(this, config)
+        LithusRelayClient.sendNotification(
+            appName, sbn.packageName, title, text, sbn.postTime,
+            "${sbn.key}|${notification.`when`}", replyId = replyId,
+        )
     }
 
     // Incoming calls are ongoing notifications and are reposted while ringing, so send each one once.
@@ -58,20 +60,11 @@ class LithusNotificationListener : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() } ?: appName
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: "Incoming call"
-        val sent = LithusRelayClient.sendNotification(
-            appName, sbn.packageName, title, text, sbn.postTime, callId = registration.id,
+        LithusRelayClient.refresh(this, config)
+        LithusRelayClient.sendNotification(
+            appName, sbn.packageName, title, text, sbn.postTime, "${sbn.key}|${registration.id}",
+            callId = registration.id,
         )
-        if (sent) forwardAppIcon(sbn.packageName) else registry.remove(sbn.key)
-    }
-
-    private fun forwardAppIcon(packageName: String) {
-        if (!LithusRelayClient.canSendIcon(packageName)) return
-        try {
-            val icon = AppIconEncoder.encode(packageManager.getApplicationIcon(packageName)) ?: return
-            LithusRelayClient.sendAppIcon(packageName, icon)
-        } catch (_: Exception) {
-            // Icon delivery is optional; the notification was already forwarded.
-        }
     }
 
     private fun register(sbn: StatusBarNotification, identity: String, call: Boolean): ActionRegistry.Registration =

@@ -31,7 +31,7 @@ abstract class SendActivity : AppCompatActivity() {
     private var listening = false
     private val unreachable = Runnable { showResult(R.string.send_unreachable) }
     private val connection: (ConnectionState) -> Unit = { state ->
-        if (state == ConnectionState.CONNECTED) startSending()
+        if (state == ConnectionState.CONNECTED) LithusRelayClient.whenVerified(::startSending)
         if (state == ConnectionState.REJECTED) showResult(R.string.connection_rejected)
     }
 
@@ -50,7 +50,7 @@ abstract class SendActivity : AppCompatActivity() {
         if (!config.connectionRequested) return showResult(R.string.send_connect_first)
         item = next
         handler.postDelayed(unreachable, CONNECT_TIMEOUT_MS)
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
         LithusRelayClient.retryNow()
         listening = true
         LithusRelayClient.addListener(connection)
@@ -58,7 +58,7 @@ abstract class SendActivity : AppCompatActivity() {
 
     private fun startSending() {
         val current = item ?: return
-        if (worker != null) return
+        if (isDestroyed || worker != null) return
         handler.removeCallbacks(unreachable)
         worker = Thread {
             val result = try {
@@ -165,7 +165,7 @@ abstract class SendActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val CONNECT_TIMEOUT_MS = 10_000L
+        const val CONNECT_TIMEOUT_MS = 20_000L
     }
 }
 

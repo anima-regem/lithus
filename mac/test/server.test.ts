@@ -11,6 +11,7 @@ import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { createAppSharing, type AppSharingController } from "../src/appSharing.js";
 import { createLithusServer } from "../src/server.js";
+import type { Settings } from "../src/config.js";
 import { open, seal } from "../src/crypto.js";
 import type { DisplayNotification } from "../src/notifier.js";
 
@@ -23,8 +24,9 @@ async function fixture(t: TestContext, appSharing?: AppSharingController, comman
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
+  const settingsSeen: Settings[] = [];
   const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5", commandTimeout,
-    notifier: async (entry) => { effects.push(entry); }, appSharing });
+    notifier: async (entry, settings) => { effects.push(entry); settingsSeen.push(settings); }, appSharing });
   const { dashboardPort, port, key, pin } = await server.start();
   let closed: Promise<void> | undefined;
   const close = () => closed ??= server.close();
@@ -59,7 +61,7 @@ async function fixture(t: TestContext, appSharing?: AppSharingController, comman
     req.once("error", reject);
     req.end(body ? JSON.stringify(body) : undefined);
   });
-  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, device, lan, close };
+  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, settingsSeen, device, lan, close };
 }
 
 function nextFrame(socket: WebSocket, type: string): Promise<Record<string, unknown>> {
@@ -258,6 +260,32 @@ test("WebSocket rejects plaintext, tampered and replayed frames after pairing", 
     phone.send(JSON.stringify(message));
     assert.equal((await closed)[0], 4003);
   }
+});
+
+test("acknowledges queued notifications once and never copies a stale code", async (t) => {
+  const { api, key, device, effects, settingsSeen } = await fixture(t);
+  const send = async (phone: WebSocket, seq: number, message: object) => {
+    const reply = nextFrame(phone, "enc");
+    phone.send(JSON.stringify(frame(key, seq, message)));
+    const received = await reply;
+    return open(Buffer.from(key, "base64url"), received.iv, received.ct, String(received.seq));
+  };
+  const first = device();
+  await authenticate(first, key);
+  const fresh = { type: "notification", id: "a", ageMs: 1000, payload: sample };
+  assert.deepEqual(await send(first, 1, fresh), { type: "ack", id: "a", needIcon: true });
+  first.terminate();
+  const second = device();
+  await authenticate(second, key);
+  assert.deepEqual(await send(second, 1, fresh), { type: "ack", id: "a", needIcon: true });
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  second.send(JSON.stringify(frame(key, 2, { type: "app_icon", packageName: sample.packageName, mime: "image/png", data: png })));
+  assert.deepEqual(await send(second, 3, { ...fresh, id: "b", ageMs: 11 * 60_000 }), { type: "ack", id: "b" });
+  assert.deepEqual(await send(second, 4, { type: "notification", id: "c", payload: null }),
+    { type: "error", error: "Invalid device message", id: "c" });
+  assert.equal(effects.length, 2);
+  assert.deepEqual(settingsSeen.map((settings) => settings.autoCopyOtp), [true, false]);
+  assert.equal((await (await api("/api/notifications")).json()).length, 2);
 });
 
 test("serves fallbacks and replaces them with icons uploaded in encrypted phone frames", async (t) => {
