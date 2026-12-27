@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lithus</string>
-    <string name="tagline">Your Android notifications on your Mac</string>
     <string name="access_title">Notification access</string>
-    <string name="access_granted">Access granted</string>
+    <string name="access_granted">✓ Allowed</string>
     <string name="access_missing">Access not granted</string>
     <string name="grant_access">Grant Notification Access</string>
     <string name="association_title">Mac Companion Association (Android 15+ OTPs)</string>
@@ -11,7 +10,7 @@
     <string name="association_instructions">Open Bluetooth settings on your Mac and select that same Mac in the Android device chooser.</string>
     <string name="association_not_required">Not required before Android 15</string>
     <string name="association_unavailable">Companion association is unavailable on this device. OTPs may be redacted.</string>
-    <string name="association_active">Companion associated</string>
+    <string name="association_active">✓ Linked</string>
     <string name="association_pending">Waiting for Android approval…</string>
     <string name="association_connect_first">Connect to your Mac below before associating it.</string>
     <string name="association_missing">Mac not associated. Android may redact OTPs until you associate it.</string>
@@ -20,7 +19,7 @@
     <string name="forwarding">Forward phone notifications</string>
     <string name="forwarding_detail">When enabled, Lithus sends new notifications to your paired Mac on your trusted Wi-Fi network, and the Mac can reply to messages and decline incoming calls.</string>
     <string name="pair_title">Pair your Mac</string>
-    <string name="pair_detail">Scan the pairing QR code on your Mac dashboard, or enter the pairing details below.</string>
+    <string name="pair_detail">Scan the pairing QR code on your Mac dashboard, or enter the details manually.</string>
     <string name="scan_qr_code">Scan QR Code</string>
     <string name="scan_qr_instructions">Point your camera at the Lithus pairing QR code on your Mac dashboard. Lithus will connect automatically.</string>
     <string name="camera_permission_denied">Camera permission is needed to scan. You can still paste your pairing URI or enter the details manually.</string>
@@ -43,14 +42,12 @@
     <string name="invalid_pairing_details">Enter the Mac IP or hostname, port, pairing key, and certificate pin from your dashboard.</string>
     <string name="pairing_loaded">Pairing details loaded. Tap Connect to use them.</string>
     <string name="disconnect_first">Disconnect from the current Mac before changing pairing details.</string>
-    <string name="quick_test">Quick test</string>
-    <string name="quick_test_detail">Connect to a Mac to try a sample alert. Notification access and forwarding are not needed for tests.</string>
+    <string name="quick_test_detail">Test alerts need a connected Mac, not notification access or forwarding.</string>
     <string name="send_test_otp">Send Test OTP</string>
     <string name="send_test_call">Send Test Missed Call</string>
     <string name="test_sent">Test sent. Check the Mac dashboard.</string>
     <string name="test_not_sent">Could not send the test. Check the connection and try again.</string>
-    <string name="share_title">Files, links and clipboard</string>
-    <string name="share_detail">Send from any app with Share, then Send to Mac. To send what you copied, tap the button or the Quick Settings tile. Anything sent from the Mac arrives while connected; grant notification access to stay connected in the background.</string>
+    <string name="share_detail">Or use Share in any app, then Send to Mac. Items from your Mac arrive while connected; notification access keeps that going in the background.</string>
     <string name="share_label">Send to Mac</string>
     <string name="send_clipboard">Send clipboard to Mac</string>
     <string name="add_tile">Add Quick Settings Tile</string>
@@ -67,4 +64,30 @@
     <string name="from_mac">From your Mac</string>
     <string name="link_from_mac">Link from Mac. Tap to open.</string>
     <string name="file_from_mac">File from Mac. Tap to open.</string>
+    <string name="capsule_disconnected">Disconnected</string>
+    <string name="capsule_connecting">Connecting…</string>
+    <string name="capsule_connected">Connected</string>
+    <string name="capsule_retrying">Retrying…</string>
+    <string name="capsule_rejected">Pairing failed</string>
+    <string name="your_mac">Your Mac</string>
+    <string name="mac_address">%1$s, port %2$d</string>
+    <string name="send_title">Send to Mac</string>
+    <string name="send_file">File</string>
+    <string name="send_link">Link</string>
+    <string name="send_clipboard_short">Clipboard</string>
+    <string name="link_label">Web link</string>
+    <string name="send_link_now">Send link</string>
+    <string name="invalid_link">Enter one http:// or https:// link.</string>
+    <string name="no_file_picker">No file picker is available. Use Share from another app instead.</string>
+    <string name="forwarding_on">Forwarding is on</string>
+    <string name="forwarding_off">Forwarding is off</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="manual_show">Enter details manually</string>
+    <string name="manual_hide">Hide manual details</string>
+    <string name="show_key">Show key</string>
+    <string name="hide_key">Hide key</string>
+    <string name="scan_qr_title">Scan pairing QR</string>
+    <string name="last_forwarded">Last forwarded</string>
+    <string name="last_forwarded_none">Nothing since Lithus started</string>
+    <string name="last_forwarded_value">%1$s at %2$s</string>
 </resources>

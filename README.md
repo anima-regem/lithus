@@ -31,8 +31,8 @@ requires Android 8.0 or newer.
 
 Put both devices on the same trusted Wi-Fi network. In Lithus on Android, tap
 **Scan QR Code** and point the camera at the pairing QR code on the Mac
-dashboard. Lithus connects automatically. Without a camera, paste the dashboard's
-pairing URI or enter the IP, port, pairing key, and certificate pin manually,
+dashboard. Lithus connects automatically. Without a camera, tap **Enter details
+manually**, then paste the dashboard's pairing URI or enter the IP, port, pairing key, and certificate pin manually,
 then tap **Connect**. Use the Android screen's test buttons to try the connection.
 
 **For OTPs on Android 15 or newer**, open Bluetooth settings on your Mac and

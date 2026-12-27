@@ -1,355 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/header" android:gravity="center_vertical" android:minHeight="64dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+            <ImageView android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="8dp" android:importantForAccessibility="no" app:srcCompat="@drawable/ic_lithus_mark" app:tint="@color/lithus_text" />
+            <TextView style="@style/Lithus.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:accessibilityHeading="true" android:text="@string/app_name" tools:targetApi="28" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+                <TextView android:id="@+id/status_capsule" style="@style/Lithus.Meta" android:layout_width="wrap_content" android:layout_gravity="end" android:background="@drawable/capsule" android:drawablePadding="6dp" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:paddingVertical="8dp" android:text="@string/capsule_disconnected" app:drawableStartCompat="@drawable/status_dot" />
+            </FrameLayout>
+        </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textAppearance="?attr/textAppearanceHeadlineMedium" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/tagline"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/access_title"
-                    android:textAppearance="?attr/textAppearanceTitleLarge" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/access_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:clickable="false"
-                    android:text="@string/access_missing"
-                    app:ensureMinTouchTargetSize="false" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/grant_access"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/grant_access" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/association_title"
-                    android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                <TextView
-                    android:id="@+id/association_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/association_instructions"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/associate_mac"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:enabled="false"
-                    android:text="@string/associate_mac" />
-
-                <TextView
-                    android:id="@+id/association_feedback"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/forwarding_switch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="48dp"
-                    android:text="@string/forwarding" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/forwarding_detail"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+        <LinearLayout android:id="@+id/mac_panel" style="@style/Lithus.Card">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_monitor" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/your_mac"  />
+                    <TextView android:id="@+id/connection_status" style="@style/Lithus.Body" android:accessibilityLiveRegion="polite" android:text="@string/connection_disconnected" />
+                    <TextView android:id="@+id/mac_address" style="@style/Lithus.Meta" android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pair_title"
-                    android:textAppearance="?attr/textAppearanceTitleLarge" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:text="@string/pair_detail"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/scan_qr_code"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:text="@string/scan_qr_code" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/pairing_uri">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/pairing_uri_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:importantForAutofill="no"
-                        android:inputType="textUri|textNoSuggestions"
-                        android:maxLength="512"
-                        android:saveEnabled="false" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/use_pairing_uri"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/use_pairing_uri" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/mac_host">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/host_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textUri|textNoSuggestions"
-                        android:maxLength="253" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/mac_port">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/port_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="number"
-                        android:maxLength="5" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/pairing_key"
-                    app:endIconMode="password_toggle">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/key_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:importantForAutofill="no"
-                        android:inputType="textPassword"
-                        android:maxLength="43"
-                        android:saveEnabled="false" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/certificate_pin">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/pin_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textNoSuggestions"
-                        android:maxLength="43"
-                        android:singleLine="true" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/device_name">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/device_name_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textCapWords"
-                        android:maxLength="80"
-                        android:singleLine="true" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/connect_button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/connect" />
-
-                <TextView
-                    android:id="@+id/connection_status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:text="@string/connection_disconnected"
-                    android:textAppearance="?attr/textAppearanceLabelLarge" />
-
-                <TextView
-                    android:id="@+id/pairing_feedback"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+        <LinearLayout style="@style/Lithus.Card" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_file" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/send_title"  />
+                    <TextView style="@style/Lithus.Meta" android:text="@string/share_detail"  />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:baselineAligned="false" android:id="@+id/send_actions">
+                        <Button android:id="@+id/send_file" style="@style/Lithus.Pill" android:text="@string/send_file" android:layout_width="wrap_content" android:layout_weight="1" app:drawableStartCompat="@drawable/ic_file" />
+                        <Button android:id="@+id/send_link" style="@style/Lithus.Pill" android:text="@string/send_link" android:layout_width="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" app:drawableStartCompat="@drawable/ic_link" />
+                        <Button android:id="@+id/send_clipboard" style="@style/Lithus.Pill" android:text="@string/send_clipboard_short" android:layout_width="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:contentDescription="@string/send_clipboard" app:drawableStartCompat="@drawable/ic_clipboard" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/link_panel" android:visibility="gone">
+                        <TextView style="@style/Lithus.Label" android:text="@string/link_label" android:labelFor="@+id/link_input" />
+                        <EditText android:id="@+id/link_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:imeOptions="actionSend" android:inputType="textUri" android:maxLength="2048" />
+                        <TextView android:id="@+id/link_error" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" android:textColor="@color/lithus_danger" android:visibility="gone" />
+                        <Button android:id="@+id/send_link_now" style="@style/Lithus.Pill.Primary" android:text="@string/send_link_now" android:layout_gravity="end" />
+                    </LinearLayout>
+                    <Button android:id="@+id/add_tile" style="@style/Lithus.Pill" android:text="@string/add_tile"  />
+                </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/share_title"
-                    android:textAppearance="?attr/textAppearanceTitleLarge" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/share_detail"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/send_clipboard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/send_clipboard" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/add_tile"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/add_tile" />
+        <LinearLayout style="@style/Lithus.Card" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_bell" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/forwarding"  />
+                    <TextView android:id="@+id/forwarding_state" style="@style/Lithus.Body" android:textColor="@color/lithus_text_secondary" />
+                </LinearLayout>
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/forwarding_switch" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="48dp" android:minHeight="48dp" android:contentDescription="@string/forwarding" android:thumb="@drawable/switch_thumb" app:showText="false" app:switchMinWidth="48dp" app:track="@drawable/switch_track" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+            <TextView style="@style/Lithus.Meta" android:text="@string/forwarding_detail" android:layout_marginStart="32dp" android:layout_width="wrap_content" />
+        </LinearLayout>
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/quick_test"
-                    android:textAppearance="?attr/textAppearanceTitleLarge" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/quick_test_detail"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/send_test_otp"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:enabled="false"
-                    android:text="@string/send_test_otp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/send_test_call"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:enabled="false"
-                    android:text="@string/send_test_call" />
-
-                <TextView
-                    android:id="@+id/test_feedback"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:textAppearance="?attr/textAppearanceBodySmall" />
+        <LinearLayout style="@style/Lithus.Card" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_shield" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/permissions_title"  />
+                    <TextView style="@style/Lithus.Body" android:text="@string/access_title" android:layout_marginTop="4dp" />
+                    <TextView android:id="@+id/access_status" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" android:text="@string/access_missing" />
+                    <Button android:id="@+id/grant_access" style="@style/Lithus.Pill" android:text="@string/grant_access"  />
+                    <TextView style="@style/Lithus.Body" android:text="@string/association_title" android:layout_marginTop="8dp" />
+                    <TextView android:id="@+id/association_status" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" />
+                    <TextView android:id="@+id/association_instructions" style="@style/Lithus.Meta" android:text="@string/association_instructions"  />
+                    <Button android:id="@+id/associate_mac" style="@style/Lithus.Pill" android:text="@string/associate_mac" android:enabled="false" />
+                    <TextView android:id="@+id/association_feedback" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" />
+                </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Lithus.Card" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_qr" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/pair_title"  />
+                    <TextView style="@style/Lithus.Meta" android:text="@string/pair_detail"  />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:baselineAligned="false">
+                        <Button android:id="@+id/scan_qr_code" style="@style/Lithus.Pill.Primary" android:text="@string/scan_qr_code" android:layout_width="wrap_content" android:layout_weight="1" />
+                        <Button android:id="@+id/connect_button" style="@style/Lithus.Pill" android:text="@string/connect" android:layout_width="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" />
+                    </LinearLayout>
+                    <Button android:id="@+id/manual_toggle" style="@style/Lithus.Pill" android:text="@string/manual_show"  />
+                    <TextView android:id="@+id/pairing_feedback" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" android:textColor="@color/lithus_text" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/manual_panel" android:visibility="gone">
+                        <TextView style="@style/Lithus.Label" android:text="@string/pairing_uri" android:labelFor="@+id/pairing_uri_input" />
+                        <EditText android:id="@+id/pairing_uri_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="textUri|textNoSuggestions" android:maxLength="512" android:saveEnabled="false" />
+                        <Button android:id="@+id/use_pairing_uri" style="@style/Lithus.Pill" android:text="@string/use_pairing_uri" android:layout_gravity="end" />
+                        <TextView style="@style/Lithus.Label" android:text="@string/mac_host" android:labelFor="@+id/host_input" />
+                        <EditText android:id="@+id/host_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="textUri|textNoSuggestions" android:maxLength="253" />
+                        <TextView style="@style/Lithus.Label" android:text="@string/mac_port" android:labelFor="@+id/port_input" />
+                        <EditText android:id="@+id/port_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="number" android:maxLength="5" />
+                        <TextView style="@style/Lithus.Label" android:text="@string/pairing_key" android:labelFor="@+id/key_input" />
+                        <EditText android:id="@+id/key_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="textPassword" android:maxLength="43" android:saveEnabled="false" />
+                        <Button android:id="@+id/show_key" style="@style/Lithus.Pill" android:text="@string/show_key" android:layout_gravity="end" />
+                        <TextView style="@style/Lithus.Label" android:text="@string/certificate_pin" android:labelFor="@+id/pin_input" />
+                        <EditText android:id="@+id/pin_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="textNoSuggestions" android:maxLength="43" />
+                        <TextView style="@style/Lithus.Label" android:text="@string/device_name" android:labelFor="@+id/device_name_input" />
+                        <EditText android:id="@+id/device_name_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:inputType="textCapWords" android:maxLength="80" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Lithus.Card" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" >
+                <ImageView style="@style/Lithus.RowIcon" android:contentDescription="@null" app:srcCompat="@drawable/ic_bolt" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/Lithus.Section" android:text="@string/last_forwarded"  />
+                    <TextView android:id="@+id/last_forwarded" style="@style/Lithus.Body" android:accessibilityLiveRegion="polite" android:textColor="@color/lithus_text_secondary" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:baselineAligned="false">
+                        <Button android:id="@+id/send_test_otp" style="@style/Lithus.Pill" android:text="@string/send_test_otp" android:layout_width="wrap_content" android:layout_weight="1" android:enabled="false" />
+                        <Button android:id="@+id/send_test_call" style="@style/Lithus.Pill" android:text="@string/send_test_call" android:layout_width="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:enabled="false" />
+                    </LinearLayout>
+                    <TextView style="@style/Lithus.Meta" android:text="@string/quick_test_detail"  />
+                    <TextView android:id="@+id/test_feedback" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" android:textColor="@color/lithus_text" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

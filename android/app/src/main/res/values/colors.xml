@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lithus_canvas">#DCEBF0</color>
+    <color name="lithus_canvas_haze">#F7EDD9</color>
+    <color name="lithus_canvas_end">#83B8C4</color>
+    <color name="lithus_surface">#F4F9FC</color>
+    <color name="lithus_well">#E2EFF4</color>
+    <color name="lithus_glass">#ADF4FAFD</color>
+    <color name="lithus_rim_top">#A6FFFFFF</color>
+    <color name="lithus_rim_bottom">#4D7091A6</color>
+    <color name="lithus_divider">#2627465C</color>
+    <color name="lithus_outline">#5F7F93</color>
+    <color name="lithus_text">#14283D</color>
+    <color name="lithus_text_secondary">#40586C</color>
+    <color name="lithus_focus">#176E9D</color>
+    <color name="lithus_primary">#17628B</color>
+    <color name="lithus_on_primary">#FFFFFF</color>
+    <color name="lithus_connected">#226746</color>
+    <color name="lithus_danger">#9B243C</color>
+    <color name="lithus_thumb_outline">#00000000</color>
+    <color name="lithus_pressed">#2614283D</color>
+    <bool name="lithus_light_bars">true</bool>
+</resources>
