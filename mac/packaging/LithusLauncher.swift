@@ -1,10 +1,12 @@
 import Cocoa
+import Darwin
 
 final class LithusLauncher: NSObject, NSApplicationDelegate {
     private var relay: Process?
     private var statusItem: NSStatusItem?
     private let logURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/Lithus/lithus.log")
+    private var pidURL: URL { logURL.deletingLastPathComponent().appendingPathComponent("node.pid") }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let mainMenu = NSMenu()
@@ -42,8 +44,9 @@ final class LithusLauncher: NSObject, NSApplicationDelegate {
         #else
         let runtimeArch = "x86_64"
         #endif
+        let nodeURL = resources.appendingPathComponent("runtime/\(runtimeArch)/node")
         let process = Process()
-        process.executableURL = resources.appendingPathComponent("runtime/\(runtimeArch)/node")
+        process.executableURL = nodeURL
         process.currentDirectoryURL = app
         process.arguments = [app.appendingPathComponent("dist/src/index.js").path]
         var environment = ProcessInfo.processInfo.environment
@@ -61,17 +64,61 @@ final class LithusLauncher: NSObject, NSApplicationDelegate {
         let log = try FileHandle(forWritingTo: logURL)
         defer { log.closeFile() }
         try log.seekToEnd()
+        try recoverRelay(at: nodeURL)
         process.standardOutput = log
         process.standardError = log
         process.terminationHandler = { [weak self] process in
             DispatchQueue.main.async {
                 guard let self = self, self.relay === process else { return }
                 self.relay = nil
+                self.removePID(for: process.processIdentifier)
                 self.showRelayError("The Lithus server stopped unexpectedly (status \(process.terminationStatus)).")
             }
         }
         try process.run()
         relay = process
+        do {
+            try Data("\(process.processIdentifier)\n".utf8).write(to: pidURL, options: .atomic)
+        } catch {
+            stopRelay()
+            throw error
+        }
+    }
+
+    private func savedPID() -> pid_t? {
+        let raw = try? String(contentsOf: pidURL, encoding: .utf8)
+        return raw.flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    private func removePID(for pid: pid_t) {
+        if savedPID() == pid {
+            try? FileManager.default.removeItem(at: pidURL)
+        }
+    }
+
+    private func recoverRelay(at nodeURL: URL) throws {
+        guard let pid = savedPID(), pid > 1 else { return }
+        let nodePath = nodeURL.resolvingSymlinksInPath().path
+        func matchesRelay() -> Bool {
+            var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+            let length = buffer.withUnsafeMutableBytes { bytes in
+                proc_pidpath(pid, bytes.baseAddress, UInt32(bytes.count))
+            }
+            return length > 0 && String(cString: buffer) == nodePath
+        }
+        guard matchesRelay() else { return }
+        kill(pid, SIGTERM)
+        if waitForExit(timeout: 2, whileRunning: matchesRelay) {
+            return
+        }
+        if matchesRelay() {
+            kill(pid, SIGKILL)
+        }
+        guard waitForExit(timeout: 1, whileRunning: matchesRelay) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [
+                NSLocalizedDescriptionKey: "Could not stop the previous Lithus server."
+            ])
+        }
     }
 
     @objc private func openDashboard() {
@@ -91,15 +138,25 @@ final class LithusLauncher: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        guard let process = relay else { return }
-        relay = nil
-        guard process.isRunning else { return }
-        process.terminate()
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline {
+        stopRelay()
+    }
+
+    private func waitForExit(timeout: TimeInterval, whileRunning isRunning: () -> Bool) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while isRunning() {
+            if ProcessInfo.processInfo.systemUptime >= deadline { return false }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        if process.isRunning {
+        return true
+    }
+
+    private func stopRelay() {
+        guard let process = relay else { return }
+        relay = nil
+        defer { removePID(for: process.processIdentifier) }
+        guard process.isRunning else { return }
+        process.terminate()
+        if !waitForExit(timeout: 5, whileRunning: { process.isRunning }) && process.isRunning {
             kill(process.processIdentifier, SIGKILL)
         }
         process.waitUntilExit()
