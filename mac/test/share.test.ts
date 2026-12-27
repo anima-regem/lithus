@@ -212,8 +212,13 @@ test("mirrors Mac copies to the phone only while it is wanted and the screen is 
 
   await api("/api/settings", JSON.stringify({ autoSendClipboard: false }));
   assert.equal(clipboard.copy, undefined);
+  phone.send({ type: "clipboard", id: "while-disabled", text: "copied again" });
+  assert.deepEqual(await phone.next(), { type: "done", id: "while-disabled" });
   await api("/api/settings", JSON.stringify({ autoSendClipboard: true }));
-  assert.ok(clipboard.copy);
+  clipboard.copy!("copied again");
+  const again = await phone.next();
+  assert.equal(again.text, "copied again");
+  phone.send({ type: "done", id: again.id });
   const closed = once(phone.socket, "close");
   phone.socket.close();
   await closed;

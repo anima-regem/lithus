@@ -267,6 +267,7 @@ export function createLithusServer({
     else if (!wanted && stopWatching) {
       stopWatching();
       stopWatching = undefined;
+      echoes.clear();
       for (const phone of devices.values()) phone.pendingClipboard = undefined;
     }
   }
@@ -291,7 +292,7 @@ export function createLithusServer({
       if (type === "clipboard") {
         const { text } = message;
         if (typeof text !== "string" || !text || text.length > maxTextLength) throw new Error("Invalid clipboard");
-        echoes.add(text);
+        if (stopWatching) echoes.add(text);
         await clipboard.write(text);
         phone.pendingClipboard = undefined;
         announce("Clipboard from phone", "Ready to paste on this Mac.");
@@ -338,7 +339,7 @@ export function createLithusServer({
     const entry: FeedEntry = {
       ...input, ...classifyNotification(input), id: randomUUID(), timestamp: input.timestamp ?? Date.now(), muted,
     };
-    if (!muted && entry.otpCode && currentSettings.autoCopyOtp) echoes.add(entry.otpCode);
+    if (!muted && entry.otpCode && currentSettings.autoCopyOtp && stopWatching) echoes.add(entry.otpCode);
     feed.unshift(entry);
     if (feed.length > 200) feed.pop();
     broadcast({ type: "notification", payload: entry });
