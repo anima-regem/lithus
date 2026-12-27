@@ -11,9 +11,9 @@ export type Classification = { category: "otp"; otpCode: string } |
   { category: Exclude<Category, "otp">; otpCode?: never };
 
 const otpContext = /\b(?:otp|code|verification|verify|passcode|pin|2fa|one[- ]time|log[- ]?in|sign[- ]?in|security code|auth)\b/i;
-const dateBefore = /(?:©\s*|\b(?:in|copyright)\s+|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:\d{1,2},?\s+)?|\b\d{1,2}[/-])$/i;
+const dateBefore = /(?:(?:©|\bcopyright)\s*(?:\d{4}\s*[-–]\s*)?|\bin\s+|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(?:\d{1,2},?\s+)?|\b\d{1,2}(?:[/-]|\.\d{1,2}\.))$/i;
 const dateAfter = /^[/-]\d{1,2}\b/;
-const phoneBefore = /(?:\b(?:call|phone(?: number)?|mobile(?: number)?|tel|end(?:ing|s)\s+in)\s*[:=]?|\*{2,}|\bx{2,}[- ]?|\+)\s*$/i;
+const phoneBefore = /(?:\b(?:call|phone(?: number)?|mobile(?: number)?|tel|end(?:ing|s)\s+in)\s*[:=]?|\*{3,}|\bx{2,}[- ]?|\+)\s*$/i;
 const dialers = new Set([
   "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",
   "com.android.incallui", "com.oneplus.dialer",
