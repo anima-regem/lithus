@@ -27,12 +27,23 @@ environment you can instead run `cd android && ./gradlew assembleDebug` and
 install `app/build/outputs/apk/debug/app-debug.apk` on your device. Lithus
 requires Android 8.0 or newer.
 
-Put both devices on the same trusted Wi-Fi network. Grant Lithus **Notification
-Access** in Android settings. Copy and paste the dashboard's pairing URI in
-Lithus, or enter the IP, port, pairing key, and certificate pin manually, then tap **Connect** and
-enable forwarding. An Android QR scanner that supports custom links can also
-open the dashboard QR in Lithus. Use the Android screen's test buttons to try
-the paired connection.
+Put both devices on the same trusted Wi-Fi network. Copy and paste the dashboard's
+pairing URI in Lithus, or enter the IP, port, pairing key, and certificate pin
+manually, then tap **Connect**. An Android QR scanner that supports custom links
+can also open the dashboard QR in Lithus. Use the Android screen's test buttons
+to try the paired connection.
+
+**For OTPs on Android 15 or newer**, open Bluetooth settings on your Mac and
+tap **Associate Mac Companion** in Lithus. In Android's system device chooser,
+select the same Mac you paired over Wi-Fi and approve the association. Then grant
+Lithus **Notification Access** and enable forwarding. If Notification Access was
+already on, turn it off and back on after association so Android refreshes the
+listener. On earlier versions, skip the Bluetooth association. Notification
+traffic still uses the encrypted Wi-Fi connection, not Bluetooth.
+
+Android 15+ OTP delivery through Notification Access has not been verified on an
+emulator or physical device. The built-in test OTP bypasses Notification Access
+and only verifies the relay, not Android's OTP-redaction behavior.
 
 ## Architecture and protocol
 
@@ -133,8 +144,11 @@ are `otp`, `missed_call`, `message`, and `other`.
 ## Privacy and local network
 
 Android Notification Access is broad: relay only from your own phone to a
-Mac you control. Android may redact sensitive notification content, including
-some OTPs, depending on the device and OS version. The Mac dashboard and
+Mac you control. Android 15+ [redacts detected OTPs from untrusted notification
+listeners](https://developer.android.com/about/versions/15/behavior-changes-all)
+and exempts apps with a Companion Device Manager association. If you cannot
+associate your Mac, expect detected OTPs to be redacted; Lithus cannot recover
+content Android withholds. The Mac dashboard and
 settings are available only on loopback. Pinned TLS protects the LAN traffic
 and authenticates the Mac; the pairing key authenticates notification senders.
 Never share the pairing URI or QR: anyone holding the key can send

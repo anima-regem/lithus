@@ -12,6 +12,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Android compilation has not been run on the Linux development VM, which does not
 have the Android SDK installed. The app has not been run on an emulator or phone.
+Unredacted OTP delivery on Android 15+ is not verified on an emulator or device.
 
 ## Try pairing and forwarding
 
@@ -24,17 +25,38 @@ have the Android SDK installed. The app has not been run on an emulator or phone
 3. Once connected, tap **Send Test OTP** or **Send Test Missed Call** and confirm
    the test reaches the Mac dashboard. These tests do not require Notification
    Access.
-4. Tap **Grant Notification Access** and turn on access for Lithus, then return
+4. On Android 15 or newer, open Bluetooth settings on your Mac, then tap
+   **Associate Mac Companion** in Lithus. In Android's device chooser, select
+   the same Mac as your Wi-Fi pairing and approve the association. If Android
+   prompts you, turn on Bluetooth and Location for discovery. Bluetooth is only
+   for Android's system association; Lithus still relays over encrypted Wi-Fi.
+   Android 14 and older do not need this step.
+5. Tap **Grant Notification Access** and turn on access for Lithus, then return
    to the app and enable **Forward phone notifications**. Verify a new, ordinary
    notification shows on the Mac. Turning forwarding off stops relaying real
-   notifications without disconnecting the paired Mac.
-5. Stop and restart the Mac companion and check that Android reconnects. If you
+   notifications without disconnecting the paired Mac. If access was already
+   enabled before association, turn it off and back on in Android Settings.
+6. Stop and restart the Mac companion and check that Android reconnects. If you
    regenerate the pairing key, disconnect in the app and pair again.
+
+### Verify Android 15+ OTP delivery
+
+On an Android 15+ phone, after associating the Mac and granting Notification
+Access, generate a fresh OTP notification in an SMS or authenticator app you
+control. Confirm the source notification visibly contains the code and that the
+Mac dashboard independently shows the same code with an OTP badge. The built-in
+**Send Test OTP** button does not go through Android's notification listener, so
+it cannot verify this behavior.
+
+Android's [OTP-redaction rules](https://developer.android.com/about/versions/15/behavior-changes-all)
+exempt apps with a Companion Device Manager association. Lithus uses a
+user-approved, system-managed Bluetooth association, not the
+privileged computer profile. If Android cannot discover your Mac or the system
+association is unavailable, OTPs may still be redacted.
 
 The Android app sends new notifications only while connected. It skips ongoing
 notifications, foreground-service notifications, group summaries, and
-notifications from Lithus itself. Android may redact sensitive notification
-contents, including some OTPs. Lithus does not store or backfill notifications
+notifications from Lithus itself. Lithus does not store or backfill notifications
 while offline. See the [root README](../README.md) for the protocol and
 local-network limitations. Android checks the Mac certificate pin before
 sending any application data and never falls back to a cleartext connection.
