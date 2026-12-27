@@ -9,9 +9,11 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import org.json.JSONException
 import org.json.JSONObject
 import java.net.Proxy
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
+import java.security.cert.X509Certificate
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RETRYING, REJECTED }
 
@@ -31,13 +33,17 @@ object LithusRelayClient {
     private var state = ConnectionState.DISCONNECTED
     private var retryDelay = 1000L
     private var awaitingPong = false
+    private var proofSent = false
+    private var sent = 0L
+    private var received = 0L
 
     private val reconnect = Runnable { open() }
     private val expectPong = Runnable { socket?.let { fail(it) } }
+    private val expectAuth = Runnable { socket?.let { fail(it, rejected = true) } }
     private val ping = Runnable {
         val current = socket
         if (state == ConnectionState.CONNECTED && current != null) {
-            if (current.send("""{"type":"ping"}""")) {
+            if (sendEncrypted(JSONObject().put("type", "ping"))) {
                 awaitingPong = true
                 handler.postDelayed(expectPong, PONG_TIMEOUT_MS)
             } else {
@@ -76,7 +82,7 @@ object LithusRelayClient {
             .put("text", text.take(1500))
             .put("timestamp", timestamp)
         val message = JSONObject().put("type", "notification").put("payload", payload)
-        return current.send(message.toString())
+        return sendEncrypted(message)
     }
 
     fun sendTestNotification(type: String): Boolean {
@@ -90,23 +96,28 @@ object LithusRelayClient {
 
     private fun open() {
         val (pairing, name) = target ?: return
+        val trust = PinnedMacTrust(pairing.pin)
+        val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
+        val pinned = client.newBuilder()
+            .sslSocketFactory(tls.socketFactory, trust)
+            .hostnameVerifier { _, session ->
+                runCatching { trust.verify(session.peerCertificates.first() as X509Certificate) }.isSuccess
+            }
+            .build()
         val endpoint = HttpUrl.Builder()
-            .scheme("http")
+            .scheme("https")
             .host(pairing.host)
             .port(pairing.port)
             .addPathSegments("ws/device")
-            .addQueryParameter("token", pairing.token)
             .addQueryParameter("deviceName", name)
             .build()
         val request = Request.Builder().url(endpoint).build()
         updateState(ConnectionState.CONNECTING)
-        socket = client.newWebSocket(request, object : WebSocketListener() {
+        socket = pinned.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 handler.post {
                     if (webSocket !== socket) return@post
-                    retryDelay = 1000L
-                    updateState(ConnectionState.CONNECTED)
-                    handler.postDelayed(ping, KEEPALIVE_MS)
+                    handler.postDelayed(expectAuth, 12_000L)
                 }
             }
 
@@ -114,26 +125,61 @@ object LithusRelayClient {
                 handler.post {
                     if (webSocket !== socket) return@post
                     try {
-                        if (JSONObject(text).optString("type") == "pong" && awaitingPong) {
-                            awaitingPong = false
-                            handler.removeCallbacks(expectPong)
-                            handler.postDelayed(ping, KEEPALIVE_MS)
+                        val message = JSONObject(text)
+                        val key = LithusCrypto.pairingBytes(pairing.key)
+                        when (message.getString("type")) {
+                            "challenge" -> {
+                                require(state == ConnectionState.CONNECTING && !proofSent)
+                                val proof = LithusCrypto.proof(key, message.getString("nonce"))
+                                proofSent = true
+                                check(webSocket.send(JSONObject().put("type", "auth").put("proof", proof).toString()))
+                            }
+                            "auth_ok" -> {
+                                require(state == ConnectionState.CONNECTING && proofSent)
+                                handler.removeCallbacks(expectAuth)
+                                retryDelay = 1000L
+                                updateState(ConnectionState.CONNECTED)
+                                handler.postDelayed(ping, KEEPALIVE_MS)
+                            }
+                            "enc" -> {
+                                require(state == ConnectionState.CONNECTED)
+                                val seq = message.get("seq")
+                                require(seq is Number && seq !is Double && seq.toLong() in (received + 1)..9_007_199_254_740_991L)
+                                val box = LithusCrypto.Box(message.getString("iv"), message.getString("ct"))
+                                val plaintext = JSONObject(LithusCrypto.open(key, box, seq.toString()))
+                                received = seq.toLong()
+                                if (plaintext.getString("type") == "pong" && awaitingPong) {
+                                    awaitingPong = false
+                                    handler.removeCallbacks(expectPong)
+                                    handler.postDelayed(ping, KEEPALIVE_MS)
+                                }
+                            }
+                            else -> throw IllegalArgumentException("Invalid server frame")
                         }
-                    } catch (_: JSONException) {
-                        return@post
+                    } catch (_: Exception) {
+                        fail(webSocket, rejected = true)
                     }
                 }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
-                handler.post { fail(webSocket, rejected = code == 4001) }
+                handler.post { fail(webSocket, rejected = code == 4001 || code == 4003) }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                handler.post { fail(webSocket, rejected = response?.code == 401) }
+                handler.post { fail(webSocket, rejected = response?.code == 401 || t is SSLException) }
             }
         })
+    }
+
+    private fun sendEncrypted(plaintext: JSONObject): Boolean {
+        val current = socket ?: return false
+        val key = target?.pairing?.key ?: return false
+        if (state != ConnectionState.CONNECTED) return false
+        val seq = ++sent
+        val box = LithusCrypto.seal(LithusCrypto.pairingBytes(key), plaintext.toString(), seq.toString())
+        return current.send(JSONObject().put("type", "enc").put("seq", seq).put("iv", box.iv).put("ct", box.ct).toString())
     }
 
     private fun fail(source: WebSocket, rejected: Boolean = false) {
@@ -151,7 +197,11 @@ object LithusRelayClient {
     private fun clearSocket() {
         handler.removeCallbacks(ping)
         handler.removeCallbacks(expectPong)
+        handler.removeCallbacks(expectAuth)
         awaitingPong = false
+        proofSent = false
+        sent = 0
+        received = 0
         val previous = socket
         socket = null
         previous?.cancel()

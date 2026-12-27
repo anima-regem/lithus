@@ -14,7 +14,8 @@
     <string name="use_pairing_uri">Use Pairing URI</string>
     <string name="mac_host">Mac IP or hostname</string>
     <string name="mac_port">Mac port</string>
-    <string name="pairing_token">Pairing token</string>
+    <string name="pairing_key">Pairing key</string>
+    <string name="certificate_pin">Mac certificate pin</string>
     <string name="device_name">Phone name</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
@@ -22,9 +23,9 @@
     <string name="connection_connecting">Connecting to Mac…</string>
     <string name="connection_connected">Connected to Mac</string>
     <string name="connection_retrying">Connection lost. Retrying…</string>
-    <string name="connection_rejected">Pairing rejected. Disconnect, then enter the current token from your Mac dashboard.</string>
+    <string name="connection_rejected">Secure pairing failed. Disconnect, then enter the current details from your Mac dashboard.</string>
     <string name="invalid_pairing_uri">Paste a valid lithus:// pairing URI from your Mac dashboard.</string>
-    <string name="invalid_pairing_details">Enter a valid Mac IP or hostname, port, and 32-character pairing token.</string>
+    <string name="invalid_pairing_details">Enter the Mac IP or hostname, port, pairing key, and certificate pin from your dashboard.</string>
     <string name="pairing_loaded">Pairing details loaded. Tap Connect to use them.</string>
     <string name="disconnect_first">Disconnect from the current Mac before changing pairing details.</string>
     <string name="quick_test">Quick test</string>

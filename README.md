@@ -7,7 +7,8 @@ clipboard. No cloud service or account is required.
 
 ## Quickstart
 
-**On the Mac**, install Node.js 20 or newer and run `./mac/start-mac.command`
+**On the Mac**, install Node.js 20 or newer, make sure `openssl` is available,
+and run `./mac/start-mac.command`
 from the repository root. Alternatively:
 
 ```sh
@@ -17,7 +18,7 @@ npm run build
 npm start
 ```
 
-The dashboard opens at <http://localhost:8765> by default. Click **Send Test OTP**
+The dashboard opens at <http://127.0.0.1:8766> by default. Click **Send Test OTP**
 or **Send Test Missed Call** to try it without a phone.
 
 **On Android**, open `android/` in Android Studio with JDK 17 and Android SDK
@@ -28,7 +29,7 @@ requires Android 8.0 or newer.
 
 Put both devices on the same trusted Wi-Fi network. Grant Lithus **Notification
 Access** in Android settings. Copy and paste the dashboard's pairing URI in
-Lithus, or enter the IP, port, and token manually, then tap **Connect** and
+Lithus, or enter the IP, port, pairing key, and certificate pin manually, then tap **Connect** and
 enable forwarding. An Android QR scanner that supports custom links can also
 open the dashboard QR in Lithus. Use the Android screen's test buttons to try
 the paired connection.
@@ -43,15 +44,23 @@ keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
 effects, but leaves its notifications in the feed.
 
-**Pairing URI:** `lithus://<ip>:<port>?token=<token>`. The token is 32 lowercase
-hex characters. The default port is `8765`; the Mac launcher honors `PORT`.
+**Pairing URI:** `lithus://<ip>:<port>?key=<key>&pin=<pin>`. Both parameters
+are 43-character unpadded base64url values: a random 32-byte pairing key and
+the SHA-256 fingerprint of the Mac's TLS certificate in DER encoding. Get
+the QR or URI directly from the dashboard on your Mac and keep the key
+private. Existing installations using a token must pair again.
+
+**Listeners:** The LAN listener uses TLS 1.2 or newer on `8765` by default
+(`PORT`). Android authenticates the Mac by enforcing the certificate pin
+from pairing before sending application data. The plain HTTP dashboard
+listens only on `127.0.0.1:8766` by default (`DASHBOARD_PORT`). The TLS
+listener rejects dashboard/admin routes; the dashboard listener rejects
+device traffic.
 
 **WebSocket paths:**
 
-- `/ws/device?token=<token>&deviceName=<urlEncodedName>` accepts Android
-  clients on the LAN. The HTTP upgrade returns `401` for an invalid token.
-  Rotating the pairing token disconnects existing clients with close code
-  `4001`.
+- `wss://<ip>:<port>/ws/device?deviceName=<urlEncodedName>` accepts Android
+  clients on the TLS listener. The key is never sent in the URL or headers.
 - `/ws/dashboard` is loopback-only. It receives
   `{"type":"notification","payload":<feed entry>}`,
   `{"type":"devices","payload":<array of {id,name}>}`,
@@ -59,7 +68,22 @@ hex characters. The default port is `8765`; the Mac launcher honors `PORT`.
   Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
   the incoming payload.
 
-Android sends messages such as:
+The device handshake is `{"type":"challenge","nonce":"…"}` (Mac to phone),
+`{"type":"auth","proof":"…"}` (phone to Mac), then `{"type":"auth_ok"}`.
+The nonce is 16 random bytes in standard base64; the proof is standard
+base64 HMAC-SHA256 of those raw nonce bytes using the pairing key. The Mac
+allows 10 seconds to authenticate and uses close code `4001` for rejected
+auth, timeout, or key rotation.
+
+After auth, both peers send
+`{"type":"enc","seq":1,"iv":"…","ct":"…"}`. Each direction starts
+its own counter at 1; recipients reject a sequence that does not
+strictly increase. AES-256-GCM uses a fresh random 12-byte IV and the
+UTF-8 decimal sequence as additional authenticated data. `iv` and `ct`
+use standard base64; `ct` appends the 16-byte tag to the ciphertext.
+Cleartext, tampered, and replayed frames are rejected with `4003`.
+
+Example plaintext inside the encrypted frame:
 
 ```json
 {
@@ -84,13 +108,21 @@ server responds with `{"type":"pong"}`. Invalid device messages receive
 | Method and path | Purpose |
 | --- | --- |
 | `GET /` | Serve the offline dashboard. |
-| `GET /api/status` | Get `name`, `version`, `lanIp`, `port`, `pairingUri`, `token`, `qrSvg`, `connectedDevices`, and `settings`. |
+| `GET /api/status` | Get `name`, `version`, `lanIp`, `port`, `dashboardPort`, `pairingUri`, `key`, `pin`, `qrSvg`, `connectedDevices`, and `settings`. |
 | `POST /api/settings` | Update any of `autoCopyOtp`, `soundEnabled`, or `mutedApps` (array of package names). |
-| `POST /api/token/regenerate` | Reset pairing, disconnect phones, and return the new status. |
+| `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
 | `GET /api/notifications` | Read the recent feed, newest received first. |
 | `DELETE /api/notifications` | Clear the feed. |
-| `POST /api/notify` | Ingest the notification payload above using `Authorization: Bearer <token>` or `?token=<token>`. A loopback request may use `X-Lithus-Test: true` instead. |
+| `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
 | `POST /api/test` | Generate a sample with `{"type":"otp"}` or `{"type":"missed_call"}`. |
+
+For HTTPS ingestion, `ts` is epoch milliseconds and `nonce` is 16 random
+bytes in standard base64. Encrypt only the notification payload object
+with AES-256-GCM, using UTF-8 `${ts}:${nonce}` as AAD and the same
+IV, ciphertext, and tag format as WebSocket frames. The Mac rejects
+requests outside a 60-second clock window, recently reused nonces, and
+failed authentication with HTTP `401`. Clients must verify the pinned Mac
+certificate before sending.
 
 Classification checks OTPs first: a 4–8 digit code in login, verification,
 one-time code, PIN, or similar context (excluding likely currency, year,
@@ -103,10 +135,11 @@ are `otp`, `missed_call`, `message`, and `other`.
 Android Notification Access is broad: relay only from your own phone to a
 Mac you control. Android may redact sensitive notification content, including
 some OTPs, depending on the device and OS version. The Mac dashboard and
-settings are available only on loopback. The pairing token authorizes sending
-notifications to the Mac; keep it private. Pairing does **not** encrypt Wi-Fi
-traffic or authenticate the Mac to the phone. Use a trusted private network
-only, and do not expose the server port to the internet. The OTP clipboard
-setting is on by default and can be disabled in the dashboard.
+settings are available only on loopback. Pinned TLS protects the LAN traffic
+and authenticates the Mac; the pairing key authenticates notification senders.
+Never share the pairing URI or QR: anyone holding the key can send
+notifications. Regenerate the key if it was exposed and pair your phones
+again. Lithus is designed for local networks, not internet exposure.
+The OTP clipboard setting is on by default and can be disabled in the dashboard.
 
 MIT licensed. See [LICENSE](LICENSE).

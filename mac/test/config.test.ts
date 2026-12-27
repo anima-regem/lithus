@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadConfig, regenerateToken, saveConfig } from "../src/config.js";
+import { loadConfig, regenerateKey, saveConfig } from "../src/config.js";
 
 test("defaults are created once and settings survive reloading the overridden directory", async (t) => {
   const dir = await mkdtemp(join(homedir(), ".lithus-test-"));
@@ -16,15 +16,25 @@ test("defaults are created once and settings survive reloading the overridden di
   });
   const defaults = loadConfig();
   assert.deepEqual(defaults, {
-    port: 8765, token: defaults.token, autoCopyOtp: true, soundEnabled: true, mutedApps: [],
+    port: 8765, key: defaults.key, autoCopyOtp: true, soundEnabled: true, mutedApps: [],
   });
-  assert.match(defaults.token, /^[0-9a-f]{32}$/);
-  assert.equal(loadConfig().token, defaults.token);
-  const updated = { ...defaults, token: regenerateToken(), autoCopyOtp: false, mutedApps: ["example.app"] };
-  assert.notEqual(updated.token, defaults.token);
+  assert.match(defaults.key, /^[\w-]{43}$/);
+  assert.equal(loadConfig().key, defaults.key);
+  const updated = { ...defaults, key: regenerateKey(), autoCopyOtp: false, mutedApps: ["example.app"] };
+  assert.notEqual(updated.key, defaults.key);
   saveConfig(updated);
   assert.deepEqual(loadConfig(), updated);
   assert.equal((await stat(join(dir, "config.json"))).mode & 0o777, 0o600);
+});
+
+test("replaces legacy pairing credentials without losing settings", async (t) => {
+  const dir = await mkdtemp(join(homedir(), ".lithus-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, "config.json"), JSON.stringify({ token: "a".repeat(32), soundEnabled: false }));
+  const config = loadConfig(dir);
+  assert.match(config.key, /^[\w-]{43}$/);
+  assert.equal(config.soundEnabled, false);
+  assert.equal(Object.hasOwn(JSON.parse(await readFile(join(dir, "config.json"), "utf8")), "token"), false);
 });
 
 test("rejects malformed configuration JSON", async (t) => {

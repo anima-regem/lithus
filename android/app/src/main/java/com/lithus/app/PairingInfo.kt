@@ -2,19 +2,25 @@ package com.lithus.app
 
 import java.net.URI
 
-data class PairingInfo private constructor(val host: String, val port: Int, val token: String) {
+data class PairingInfo private constructor(val host: String, val port: Int, val key: String, val pin: String) {
     companion object {
         const val DEFAULT_PORT = 8765
-        private val tokenPattern = Regex("[0-9a-f]{32}")
         private val hostPattern = Regex("[a-zA-Z0-9.-]{1,253}")
 
-        fun fromFields(host: String, port: String, token: String): PairingInfo? {
+        fun fromFields(host: String, port: String, key: String, pin: String): PairingInfo? {
             val address = host.trim()
             val portNumber = port.trim().toIntOrNull() ?: return null
-            val key = token.trim()
-            if (portNumber !in 1..65535 || !tokenPattern.matches(key) || !hostPattern.matches(address)) return null
+            val pairingKey = key.trim()
+            val certificatePin = pin.trim()
+            if (portNumber !in 1..65535 || !hostPattern.matches(address)) return null
+            try {
+                LithusCrypto.pairingBytes(pairingKey)
+                LithusCrypto.pairingBytes(certificatePin)
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
             if (URI.create("lithus://$address:$portNumber").host != address) return null
-            return PairingInfo(address, portNumber, key)
+            return PairingInfo(address, portNumber, pairingKey, certificatePin)
         }
     }
 }
@@ -29,6 +35,9 @@ fun parsePairingUri(uri: String): PairingInfo? {
         input.rawPath !in listOf("", "/")
     ) return null
     val host = input.host ?: return null
-    val tokenQuery = input.rawQuery?.takeIf { it.startsWith("token=") } ?: return null
-    return PairingInfo.fromFields(host, input.port.toString(), tokenQuery.removePrefix("token="))
+    val parts = input.rawQuery?.split('&') ?: return null
+    if (parts.size != 2) return null
+    val key = parts.singleOrNull { it.startsWith("key=") }?.removePrefix("key=") ?: return null
+    val pin = parts.singleOrNull { it.startsWith("pin=") }?.removePrefix("pin=") ?: return null
+    return PairingInfo.fromFields(host, input.port.toString(), key, pin)
 }

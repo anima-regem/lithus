@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { createHash, createHmac, randomBytes, X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get } from "node:http";
+import { Agent, request as https } from "node:https";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { createLithusServer } from "../src/server.js";
+import { open, seal } from "../src/crypto.js";
 import type { DisplayNotification } from "../src/notifier.js";
 
 const sample = {
@@ -18,12 +21,20 @@ async function fixture(t: TestContext) {
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
-  const server = createLithusServer({ port: 0, configDir, lanIp: "192.0.2.5",
+  const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5",
     notifier: async (entry) => { effects.push(entry); } });
-  const { port, token } = await server.start();
+  const { dashboardPort, port, key, pin } = await server.start();
   t.after(server.close);
-  const http = `http://127.0.0.1:${port}`;
-  const ws = `ws://127.0.0.1:${port}`;
+  const http = `http://127.0.0.1:${dashboardPort}`;
+  const ws = `ws://127.0.0.1:${dashboardPort}`;
+  const wss = `wss://127.0.0.1:${port}`;
+  const ca = new X509Certificate(await readFile(join(configDir, "identity.pem"))).toString();
+  const tlsOptions = (expected = pin) => ({
+    ca,
+    checkServerIdentity: (_name: string, certificate: { raw: Buffer }) =>
+      createHash("sha256").update(certificate.raw).digest("base64url") === expected
+        ? undefined : new Error("Certificate pin mismatch"),
+  });
   const api = (path: string, method = "GET", body?: unknown, headers = {}) =>
     fetch(http + path, {
       method,
@@ -31,11 +42,23 @@ async function fixture(t: TestContext) {
         headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
       }),
     });
-  const device = (key = token) => new WebSocket(`${ws}/ws/device?token=${key}&deviceName=Pixel%208`);
-  return { api, ws, port, token, effects, device };
+  const agent = (expectedPin = pin) => {
+    const instance = new Agent(tlsOptions(expectedPin));
+    t.after(() => instance.destroy());
+    return instance;
+  };
+  const device = (expectedPin = pin) => new WebSocket(`${wss}/ws/device?deviceName=Pixel%208`, { agent: agent(expectedPin) });
+  const lan = (path: string, body?: object) => new Promise<number | undefined>((resolve, reject) => {
+    const req = https(`https://127.0.0.1:${port}${path}`, {
+      ...tlsOptions(), method: body ? "POST" : "GET",
+    }, (response) => { response.resume(); resolve(response.statusCode); });
+    req.once("error", reject);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, device, lan };
 }
 
-function nextMessage(socket: WebSocket, type: string): Promise<unknown> {
+function nextFrame(socket: WebSocket, type: string): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
@@ -45,7 +68,7 @@ function nextMessage(socket: WebSocket, type: string): Promise<unknown> {
       const message = JSON.parse(raw.toString());
       if (message.type !== type) return;
       cleanup();
-      resolve(message.payload);
+      resolve(message);
     };
     const cleanup = () => {
       clearTimeout(timer);
@@ -55,8 +78,34 @@ function nextMessage(socket: WebSocket, type: string): Promise<unknown> {
   });
 }
 
+async function nextMessage(socket: WebSocket, type: string): Promise<unknown> {
+  return (await nextFrame(socket, type)).payload;
+}
+
+async function prove(phone: WebSocket, key: string) {
+  const { nonce } = await nextFrame(phone, "challenge");
+  assert.ok(typeof nonce === "string");
+  const proof = createHmac("sha256", Buffer.from(key, "base64url")).update(Buffer.from(nonce, "base64")).digest("base64");
+  phone.send(JSON.stringify({ type: "auth", proof }));
+}
+
+async function authenticate(phone: WebSocket, key: string) {
+  const authenticated = nextFrame(phone, "auth_ok");
+  await prove(phone, key);
+  await authenticated;
+}
+
+function frame(key: string, seq: number, message: object) {
+  return { type: "enc", seq, ...seal(Buffer.from(key, "base64url"), message, String(seq)) };
+}
+
+function packet(key: string, ts = Date.now(), payload: object = sample) {
+  const nonce = randomBytes(16).toString("base64");
+  return { ts, nonce, ...seal(Buffer.from(key, "base64url"), payload, `${ts}:${nonce}`) };
+}
+
 test("serves the local dashboard, status, real pairing QR and an empty feed", async (t) => {
-  const { api, port, token } = await fixture(t);
+  const { api, port, key, pin, dashboardPort } = await fixture(t);
   const dashboard = await api("/");
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /<title>Lithus/);
@@ -68,9 +117,11 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
   assert.match(status.version, /^\d+\.\d+\.\d+$/);
   assert.equal(status.lanIp, "192.0.2.5");
   assert.equal(status.port, port);
-  assert.match(token, /^[a-f0-9]{32}$/);
-  assert.equal(status.token, token);
-  assert.equal(status.pairingUri, `lithus://192.0.2.5:${port}?token=${token}`);
+  assert.equal(status.dashboardPort, dashboardPort);
+  assert.match(key, /^[\w-]{43}$/);
+  assert.equal(status.key, key);
+  assert.match(pin, /^[\w-]{43}$/);
+  assert.equal(status.pairingUri, `lithus://192.0.2.5:${port}?key=${key}&pin=${pin}`);
   assert.match(status.qrSvg, /<svg[\s\S]+<path/);
   assert.deepEqual(status.connectedDevices, []);
   assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, mutedApps: [] });
@@ -79,36 +130,37 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
 });
 
 test("device authentication, ping, and live OTP delivery from a paired phone", async (t) => {
-  const { api, ws, device, effects } = await fixture(t);
-  const denied = device("bad-token");
-  const rejection = await new Promise<number | undefined>((resolve, reject) => {
-    denied.once("unexpected-response", (_request, response) => {
-      response.resume();
-      resolve(response.statusCode);
-      denied.terminate();
-    });
-    denied.once("error", reject);
-  });
-  assert.equal(rejection, 401);
+  const { api, ws, key, device, effects } = await fixture(t);
+  const wrongMac = device("A".repeat(43));
+  assert.match((await once(wrongMac, "error"))[0].message, /pin mismatch/i);
+  const denied = device();
+  const rejection = once(denied, "close");
+  await prove(denied, "A".repeat(43));
+  assert.equal((await rejection)[0], 4001);
 
   const dashboard = new WebSocket(ws + "/ws/dashboard");
   await once(dashboard, "open");
   const devices = nextMessage(dashboard, "devices");
   const phone = device();
-  await once(phone, "open");
+  await authenticate(phone, key);
   assert.deepEqual((await devices as { name: string }[]).map((entry) => entry.name), ["Pixel 8"]);
 
-  const pong = nextMessage(phone, "pong");
-  phone.send(JSON.stringify({ type: "ping" }));
-  await pong;
-  const error = nextMessage(phone, "error");
-  phone.send(JSON.stringify({ type: "notification", payload: null }));
-  await error;
+  const pong = nextFrame(phone, "enc");
+  phone.send(JSON.stringify(frame(key, 1, { type: "ping" })));
+  const first = await pong;
+  assert.equal(first.seq, 1);
+  assert.deepEqual(open(Buffer.from(key, "base64url"), first.iv, first.ct, "1"), { type: "pong" });
+  const error = nextFrame(phone, "enc");
+  phone.send(JSON.stringify(frame(key, 2, { type: "notification", payload: null })));
+  const second = await error;
+  assert.equal(second.seq, 2);
+  assert.deepEqual(open(Buffer.from(key, "base64url"), second.iv, second.ct, "2"),
+    { type: "error", error: "Invalid device message" });
   assert.deepEqual(await (await api("/api/notifications")).json(), []);
   assert.deepEqual(effects, []);
 
   const live = nextMessage(dashboard, "notification");
-  phone.send(JSON.stringify({ type: "notification", payload: sample }));
+  phone.send(JSON.stringify(frame(key, 3, { type: "notification", payload: sample })));
   const entry = await live;
   assert.deepEqual(entry, {
     ...sample, id: (entry as { id: string }).id, category: "otp", otpCode: "064321", muted: false,
@@ -122,17 +174,37 @@ test("device authentication, ping, and live OTP delivery from a paired phone", a
   assert.deepEqual(await (await api("/api/notifications")).json(), []);
 });
 
-test("HTTP ingestion accepts Bearer, query, or a loopback test flag and rejects bad payloads", async (t) => {
-  const { api, token } = await fixture(t);
-  assert.equal((await api("/api/notify", "POST", sample)).status, 401);
-  assert.equal((await api("/api/notify", "POST", {}, { Authorization: `Bearer ${token}` })).status, 400);
-  assert.equal((await api("/api/notify", "POST", sample, { Authorization: `Bearer ${token}` })).status, 200);
-  assert.equal((await api(`/api/notify?token=${token}`, "POST", sample)).status, 200);
-  assert.equal((await api("/api/notify", "POST", sample, { "X-Lithus-Test": "true" })).status, 200);
-  assert.equal((await api("/api/notify", "POST", sample, {
-    "X-Lithus-Test": "true", Origin: "https://other.example",
-  })).status, 401);
-  assert.equal((await (await api("/api/notifications")).json()).length, 3);
+test("HTTPS ingestion rejects cleartext, replay, stale timestamps, and tampering", async (t) => {
+  const { api, lan, key } = await fixture(t);
+  assert.equal((await api("/api/notify", "POST", sample)).status, 403);
+  assert.equal(await lan("/api/notify", sample), 401);
+  assert.equal(await lan("/api/notify", packet(key, Date.now(), {})), 400);
+  assert.equal(await lan("/api/notify", packet(key, Date.now() - 61_000)), 401);
+  assert.equal(await lan("/api/notify", packet(key, Date.now() + 61_000)), 401);
+  const encrypted = packet(key);
+  assert.equal(await lan("/api/notify", { ...encrypted, ts: encrypted.ts + 1 }), 401);
+  assert.equal(await lan("/api/notify", encrypted), 200);
+  assert.equal(await lan("/api/notify", encrypted), 401);
+  assert.equal((await (await api("/api/notifications")).json()).length, 1);
+});
+
+test("WebSocket rejects plaintext, tampered and replayed frames after pairing", async (t) => {
+  const { device, key } = await fixture(t);
+  const encrypted = frame(key, 1, { type: "ping" });
+  const bytes = Buffer.from(encrypted.ct, "base64");
+  bytes[0] ^= 1;
+  for (const message of [{ type: "ping" }, { ...encrypted, ct: bytes.toString("base64") }, encrypted]) {
+    const phone = device();
+    await authenticate(phone, key);
+    if (message === encrypted) {
+      const pong = nextFrame(phone, "enc");
+      phone.send(JSON.stringify(encrypted));
+      await pong;
+    }
+    const closed = once(phone, "close");
+    phone.send(JSON.stringify(message));
+    assert.equal((await closed)[0], 4003);
+  }
 });
 
 test("quick tests populate a newest-first feed and muted apps do not alert", async (t) => {
@@ -154,10 +226,10 @@ test("quick tests populate a newest-first feed and muted apps do not alert", asy
 });
 
 test("protects dashboard routes and socket against nonlocal origins and host rebinding", async (t) => {
-  const { api, port, ws } = await fixture(t);
+  const { api, lan, dashboardPort, port, ws, wss, agent } = await fixture(t);
   const status = await new Promise<number | undefined>((resolve, reject) => {
     get({
-      hostname: "127.0.0.1", port, path: "/api/status", headers: { Host: "other.example" },
+      hostname: "127.0.0.1", port: dashboardPort, path: "/api/status", headers: { Host: "other.example" },
     }, (response) => {
       response.resume();
       resolve(response.statusCode);
@@ -168,24 +240,30 @@ test("protects dashboard routes and socket against nonlocal origins and host reb
   const socket = new WebSocket(ws + "/ws/dashboard", { origin: "https://other.example" });
   const [error] = await once(socket, "error");
   assert.match(error.message, /403/);
+  assert.equal(await lan("/api/status"), 403);
+  const [dashboardError] = await once(new WebSocket(wss + "/ws/dashboard", { agent: agent() }), "error");
+  assert.match(dashboardError.message, /403/);
+  await assert.rejects(new Promise((resolve, reject) => {
+    get({ hostname: "127.0.0.1", port, path: "/api/status" }, resolve).once("error", reject);
+  }));
 });
 
-test("rotating the token sends a status update and invalidates paired devices", async (t) => {
-  const { api, ws, token, device } = await fixture(t);
+test("rotating the key sends a status update and invalidates paired devices", async (t) => {
+  const { api, ws, key, pin, device, lan } = await fixture(t);
   const dashboard = new WebSocket(ws + "/ws/dashboard");
   await once(dashboard, "open");
   const phone = device();
-  await once(phone, "open");
+  await authenticate(phone, key);
   const closed = once(phone, "close");
   const status = nextMessage(dashboard, "status");
-  const response = await api("/api/token/regenerate", "POST");
+  const response = await api("/api/key/regenerate", "POST");
   assert.equal(response.status, 200);
   const updated = await response.json();
-  assert.notEqual(updated.token, token);
+  assert.notEqual(updated.key, key);
+  assert.equal(updated.pin, pin);
   assert.deepEqual(updated.connectedDevices, []);
   assert.deepEqual(await status, updated);
   assert.equal((await closed)[0], 4001);
-  assert.equal((await api(`/api/notify?token=${token}`, "POST", sample)).status, 401);
-  const newPhone = device(updated.token);
-  await once(newPhone, "open");
+  assert.equal(await lan("/api/notify", packet(key)), 401);
+  await authenticate(device(), updated.key);
 });

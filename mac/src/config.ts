@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
+import { decodeBase64 } from "./crypto.js";
 
 export interface Settings {
   autoCopyOtp: boolean;
@@ -11,11 +12,11 @@ export interface Settings {
 
 export interface Config extends Settings {
   port: number;
-  token: string;
+  key: string;
 }
 
-export function regenerateToken(): string {
-  return randomBytes(16).toString("hex");
+export function regenerateKey(): string {
+  return randomBytes(32).toString("base64url");
 }
 
 export function defaultConfigDir(): string {
@@ -40,17 +41,17 @@ export function loadConfig(dir = defaultConfigDir()): Config {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  const validToken = typeof data.token === "string" && /^[0-9a-f]{32}$/.test(data.token);
+  const validKey = decodeBase64(data.key, 32, "base64url") !== undefined;
   const config: Config = {
     port: typeof data.port === "number" && Number.isInteger(data.port) &&
       data.port > 0 && data.port <= 65535 ? data.port : 8765,
-    token: validToken ? data.token! : regenerateToken(),
+    key: validKey ? data.key! : regenerateKey(),
     autoCopyOtp: typeof data.autoCopyOtp === "boolean" ? data.autoCopyOtp : true,
     soundEnabled: typeof data.soundEnabled === "boolean" ? data.soundEnabled : true,
     mutedApps: Array.isArray(data.mutedApps)
       ? data.mutedApps.filter((app): app is string => typeof app === "string") : [],
   };
-  if (!validToken) saveConfig(config, dir);
+  if (!validKey || Object.hasOwn(data, "token")) saveConfig(config, dir);
   return config;
 }
 

@@ -10,7 +10,8 @@ class LithusConfig(context: Context) {
         get() = PairingInfo.fromFields(
             preferences.getString("host", "").orEmpty(),
             preferences.getInt("port", PairingInfo.DEFAULT_PORT).toString(),
-            preferences.getString("token", "").orEmpty(),
+            preferences.getString("key", "").orEmpty(),
+            preferences.getString("pin", "").orEmpty(),
         )
 
     val deviceName: String
@@ -22,14 +23,16 @@ class LithusConfig(context: Context) {
         set(value) = preferences.edit().putBoolean("enabled", value).apply()
 
     var connectionRequested: Boolean
-        get() = preferences.getBoolean("connectionRequested", false)
+        get() = preferences.getBoolean("connectionRequested", false) && pairing != null
         set(value) = preferences.edit().putBoolean("connectionRequested", value).apply()
 
     fun savePairing(pairing: PairingInfo, deviceName: String) {
         preferences.edit()
             .putString("host", pairing.host)
             .putInt("port", pairing.port)
-            .putString("token", pairing.token)
+            .remove("token")
+            .putString("key", pairing.key)
+            .putString("pin", pairing.pin)
             .putString("deviceName", deviceName.trim().take(80).ifBlank { this.deviceName })
             .putBoolean("connectionRequested", true)
             .apply()

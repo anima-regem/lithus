@@ -29,7 +29,8 @@ class MainActivity : AppCompatActivity() {
         val savedPairing = config.pairing
         binding.hostInput.setText(savedPairing?.host.orEmpty())
         binding.portInput.setText((savedPairing?.port ?: PairingInfo.DEFAULT_PORT).toString())
-        binding.tokenInput.setText(savedPairing?.token.orEmpty())
+        binding.keyInput.setText(savedPairing?.key.orEmpty())
+        binding.pinInput.setText(savedPairing?.pin.orEmpty())
         binding.deviceNameInput.setText(config.deviceName)
         binding.forwardingSwitch.isChecked = config.enabled
         binding.forwardingSwitch.setOnCheckedChangeListener { _, checked -> config.enabled = checked }
@@ -84,7 +85,8 @@ class MainActivity : AppCompatActivity() {
         }
         binding.hostInput.setText(pairing.host)
         binding.portInput.setText(pairing.port.toString())
-        binding.tokenInput.setText(pairing.token)
+        binding.keyInput.setText(pairing.key)
+        binding.pinInput.setText(pairing.pin)
         binding.pairingUriInput.text?.clear()
         binding.pairingFeedback.setText(R.string.pairing_loaded)
     }
@@ -96,7 +98,8 @@ class MainActivity : AppCompatActivity() {
             val pairing = PairingInfo.fromFields(
                 binding.hostInput.text.toString(),
                 binding.portInput.text.toString(),
-                binding.tokenInput.text.toString(),
+                binding.keyInput.text.toString(),
+                binding.pinInput.text.toString(),
             )
             if (pairing == null) {
                 binding.pairingFeedback.setText(R.string.invalid_pairing_details)
@@ -113,7 +116,7 @@ class MainActivity : AppCompatActivity() {
         binding.connectButton.setText(if (requested) R.string.disconnect else R.string.connect)
         listOf(
             binding.pairingUriInput, binding.hostInput, binding.portInput,
-            binding.tokenInput, binding.deviceNameInput, binding.usePairingUri,
+            binding.keyInput, binding.pinInput, binding.deviceNameInput, binding.usePairingUri,
         ).forEach { it.isEnabled = !requested }
         binding.connectionStatus.setText(when (state) {
             ConnectionState.DISCONNECTED -> R.string.connection_disconnected
