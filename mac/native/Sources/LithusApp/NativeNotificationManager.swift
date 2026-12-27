@@ -50,10 +50,23 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
         }
     }
 
-    func deliver(_ entry: FeedEntry, soundEnabled: Bool) async {
-        guard let center, !entry.muted else { return }
+    private func authorizedCenter() async -> UNUserNotificationCenter? {
+        guard let center else { return nil }
         await refreshAuthorization()
-        guard [.authorized, .provisional].contains(authorizationStatus) else { return }
+        return [.authorized, .provisional].contains(authorizationStatus) ? center : nil
+    }
+
+    func deliverTransfer(_ item: ReceivedItem, soundEnabled: Bool) async {
+        guard let center = await authorizedCenter() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = item.title
+        content.body = item.text
+        content.sound = soundEnabled ? .default : nil
+        await post(content, id: item.id.uuidString, to: center)
+    }
+
+    func deliver(_ entry: FeedEntry, soundEnabled: Bool) async {
+        guard !entry.muted, let center = await authorizedCenter() else { return }
 
         let content = UNMutableNotificationContent()
         content.title = entry.appName
@@ -84,8 +97,12 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
             } catch {}
         }
 
+        await post(content, id: entry.id, to: center)
+    }
+
+    private func post(_ content: UNNotificationContent, id: String, to center: UNUserNotificationCenter) async {
         do {
-            try await center.add(UNNotificationRequest(identifier: entry.id, content: content, trigger: nil))
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         } catch {
             onError?("Could not deliver the macOS notification: \(error.localizedDescription)")
         }

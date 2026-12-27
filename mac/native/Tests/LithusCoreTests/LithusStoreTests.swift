@@ -47,8 +47,11 @@ final class LithusStoreTests: XCTestCase {
         XCTAssertTrue(store.appWindows.isEmpty)
 
         let item = ReceivedItem(title: "Clipboard", text: "Hello")
+        var received: [ReceivedItem] = []
+        store.onReceivedTransfer = { received.append($0) }
         store.apply(.received(item))
         XCTAssertEqual(store.receivedItems, [item])
+        XCTAssertEqual(received, [item])
         store.apply(.appIcon(packageName: "sample.app"))
         XCTAssertEqual(store.iconCache.version(for: "sample.app"), 1)
     }

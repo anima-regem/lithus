@@ -21,6 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let soundEnabled = self.context.store.settings?.soundEnabled ?? true
             Task { await self.context.notifications.deliver(entry, soundEnabled: soundEnabled) }
         }
+        context.store.onReceivedTransfer = { [weak self] item in
+            guard let self else { return }
+            let soundEnabled = self.context.store.settings?.soundEnabled ?? true
+            Task { await self.context.notifications.deliverTransfer(item, soundEnabled: soundEnabled) }
+        }
         do {
             try context.relay.start()
         } catch {

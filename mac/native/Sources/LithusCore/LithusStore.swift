@@ -17,6 +17,7 @@ public final class LithusStore {
     public var settings: Settings? { status?.settings }
     public let iconCache: IconCache
     @ObservationIgnored public var onNewUnmutedNotification: ((FeedEntry) -> Void)?
+    @ObservationIgnored public var onReceivedTransfer: ((ReceivedItem) -> Void)?
 
     private static let feedLimit = 200
     private let relay: RelayClient
@@ -80,6 +81,7 @@ public final class LithusStore {
         case let .received(item):
             receivedItems.insert(item, at: 0)
             if receivedItems.count > Self.feedLimit { receivedItems.removeLast() }
+            onReceivedTransfer?(item)
         }
     }
 
