@@ -56,11 +56,17 @@ test("skips dotted dates and copyright year ranges in OTP messages", () => {
 test("ignores masked phone numbers and phone suffixes in OTP messages", () => {
   for (const text of ["We sent a verification code to your phone ending in 1234",
     "Code sent to the number that ends in 1234", "Code sent to **** 1234", "Code sent to xxx-1234",
+    "Code sent to ***1234",
     "Verification sent to +12345678"]) {
     assert.equal(classifyNotification(sample({ text })).otpCode, undefined, text);
   }
   assert.deepEqual(classifyNotification(sample({ text: "Your code is 526371 for your phone ending in 1234" })),
     { category: "otp", otpCode: "526371" });
+});
+
+test("extracts a verification code wrapped in Markdown bold", () => {
+  assert.deepEqual(classifyNotification(sample({ text: "Your verification code is **482716**" })),
+    { category: "otp", otpCode: "482716" });
 });
 
 test("detects missed calls by known dialer package or notification text", () => {
