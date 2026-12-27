@@ -245,6 +245,10 @@ export function createLithusServer({
     pending.delete(requestId);
     if (result === undefined) throw new RequestError(504, unconfirmed);
     if (result.reason === "locked") throw new RequestError(409, "Unlock your phone to reply");
+    if (result.reason === "gone") {
+      closeAction(id as string);
+      throw new RequestError(409, "This notification is no longer open on the phone");
+    }
     if (!result.ok) throw new RequestError(409, "The phone could not do that. Check the notification on the phone.");
   }
 

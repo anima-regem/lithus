@@ -67,25 +67,26 @@ class LithusNotificationListener : NotificationListenerService() {
 
     private fun perform(command: RemoteCommand): CommandResult {
         if (!config.enabled) return CommandResult.FAILED
-        val target = registry.find(command.id) ?: return CommandResult.FAILED
-        if (target.call != (command is RemoteCommand.Decline)) return CommandResult.FAILED
-        val notification = getActiveNotifications(arrayOf(target.key))?.firstOrNull()?.notification ?: return CommandResult.FAILED
+        val target = registry.find(command.id) ?: return CommandResult.GONE
+        if (target.call != (command is RemoteCommand.Decline)) return CommandResult.GONE
+        val active = getActiveNotifications(arrayOf(target.key)) ?: return CommandResult.FAILED
+        val notification = active.firstOrNull()?.notification ?: return CommandResult.GONE
         return try {
             when (command) {
                 is RemoteCommand.Decline -> {
-                    val decline = declineIntent(notification) ?: return CommandResult.FAILED
+                    val decline = declineIntent(notification) ?: return CommandResult.GONE
                     decline.send()
                 }
                 is RemoteCommand.Reply -> {
-                    if (conversationIdentity(notification) != target.identity) return CommandResult.FAILED
-                    val reply = replyAction(notification) ?: return CommandResult.FAILED
+                    if (conversationIdentity(notification) != target.identity) return CommandResult.GONE
+                    val reply = replyAction(notification) ?: return CommandResult.GONE
                     if (requiresUnlock(reply)) return CommandResult.LOCKED
                     sendReply(this, reply, command.text)
                 }
             }
             CommandResult.OK
         } catch (_: PendingIntent.CanceledException) {
-            CommandResult.FAILED
+            CommandResult.GONE
         }
     }
 
