@@ -151,8 +151,10 @@ h1,h2,h3,p{margin:0}
 .swatch .mono{font-size:10px}
 .type-sample{grid-column:1/-1;gap:18px}.type-sample strong{font-size:25px;letter-spacing:-.045em}
 .menuscene{min-height:485px;background:radial-gradient(ellipse at 75% 25%,color-mix(in srgb,var(--accent) 35%,var(--stage)),var(--stage) 65%);border-radius:16px;overflow:hidden}
-.osbar{border-radius:0}.popwrap{display:flex;justify-content:end;padding:14px 35px}
-.popover{width:min(355px,100%);padding:14px;display:grid;gap:8px;box-shadow:0 15px 45px #080a1640}
+.osbar{border-radius:0}.popwrap{display:flex;justify-content:end;padding:14px clamp(12px,5vw,35px)}
+.popover{width:min(355px,100%);min-width:0;padding:14px;display:grid;gap:8px;box-shadow:0 15px 45px #080a1640}
+.popover>.between{flex-wrap:wrap}
+@media(max-width:360px){.mast .tabs{min-width:0;flex-wrap:wrap}}
 .scanner{width:100%;height:467px;padding:14px 5px;display:grid;gap:10px;align-content:start}
 .viewfinder{height:243px;background:#0c111b;border:1px solid var(--edge);border-radius:14px;display:grid;place-items:center}
 .reticle{width:152px;height:152px;background:
