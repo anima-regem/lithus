@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -139,9 +139,9 @@ export function createClipboard(platform: NodeJS.Platform = process.platform): M
     write: async (text) => { await run("pbcopy", text); },
     watch: (onText) => {
       if (platform !== "darwin") return () => {};
-      const child = execFile("osascript", ["-l", "JavaScript", "-e", watchScript], { maxBuffer: Infinity });
+      const child = spawn("osascript", ["-l", "JavaScript", "-e", watchScript], { stdio: ["ignore", "pipe", "ignore"] });
       let pending = "";
-      child.stdout?.on("data", (data: string) => {
+      child.stdout.setEncoding("utf8").on("data", (data: string) => {
         const lines = (pending + data).split("\n");
         pending = lines.pop()!;
         for (const line of lines) onText(JSON.parse(line));

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { open, seal } from "../src/crypto.js";
 import { createLithusServer } from "../src/server.js";
-import { chunkSize, safeFileName, webLink } from "../src/share.js";
+import { chunkSize, createClipboard, safeFileName, webLink } from "../src/share.js";
 
 type Message = Record<string, unknown>;
 
@@ -207,4 +207,21 @@ test("mirrors Mac copies to the phone only while it is wanted and the screen is 
   await closed;
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(clipboard.copy, undefined);
+});
+
+test("reads each copy the Mac watcher reports, even split across writes", async (t) => {
+  const bin = await mkdtemp(join(homedir(), ".lithus-bin-"));
+  await writeFile(join(bin, "osascript"), `#!/bin/sh
+printf '"fir'; sleep 0.1; printf 'st"\\n"second \\342\\234\\223"\\n'; exec sleep 5
+`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => { process.env.PATH = path; return rm(bin, { recursive: true, force: true }); });
+  const seen: string[] = [];
+  let stop = () => {};
+  await new Promise<void>((resolve) => {
+    stop = createClipboard("darwin").watch((text) => { if (seen.push(text) === 2) resolve(); });
+  });
+  stop();
+  assert.deepEqual(seen, ["first", "second \u2713"]);
 });
