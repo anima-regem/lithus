@@ -17,6 +17,12 @@ Bluetooth companion and toggling Notification Access, a fresh SMS notification
 reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
 Mac Bluetooth pairing have not been verified.
 
+Replying to an SMS in Google Messages and declining a simulated call in Google
+Phone, including with the screen locked, were also verified only on an Android 15
+emulator. The reply and a decline were also checked after companion association and
+the Notification Access toggle, with the full SMS text reaching the relay.
+Other messaging, dialer, and calling apps are untested.
+
 ## Try pairing and forwarding
 
 1. Start the Mac companion and connect both devices to the same trusted Wi-Fi.
@@ -58,7 +64,10 @@ user-approved, system-managed Bluetooth association, not the
 privileged computer profile. If Android cannot discover your Mac or the system
 association is unavailable, OTPs may still be redacted.
 
-The Android app sends new notifications only while connected. It skips ongoing
+To check replies and declines, send the phone a message and reply from the
+dashboard, then call it and click **Decline call**.
+
+The Android app sends new notifications only while connected. Apart from incoming calls, it skips ongoing
 notifications, foreground-service notifications, group summaries, and
 notifications from Lithus itself. Lithus does not store or backfill notifications
 while offline. See the [root README](../README.md) for the protocol and
