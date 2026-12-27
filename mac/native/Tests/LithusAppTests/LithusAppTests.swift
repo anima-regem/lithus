@@ -25,29 +25,37 @@ final class LithusAppTests: XCTestCase {
     func testClosingActionInvalidatesEveryMatchingBannerAndPreventsReposting() throws {
         let first = try bannerEntry("first")
         let second = try bannerEntry("second")
+        let otp = try bannerEntry("otp", otp: true)
         var call = try bannerEntry("call")
         call.callId = "incoming"
+        call.replyId = "call-reply"
         var plain = try bannerEntry("plain")
         plain.replyId = nil
         var banners = ActionNotificationBanners()
         banners.track(first)
         banners.track(second)
+        banners.track(otp)
         banners.track(call)
         banners.track(plain)
         XCTAssertTrue(banners.canPost(first))
+        XCTAssertTrue(banners.canPost(otp))
         XCTAssertEqual(banners.close("unknown"), [])
+        XCTAssertEqual(banners.close("call-reply"), [])
+        XCTAssertTrue(banners.canPost(call))
         XCTAssertEqual(banners.close("incoming"), ["call"])
         XCTAssertFalse(banners.canPost(call))
         XCTAssertEqual(banners.close("reply"), ["first", "second"])
         XCTAssertFalse(banners.canPost(first))
         XCTAssertFalse(banners.canPost(second))
+        XCTAssertTrue(banners.canPost(otp))
         XCTAssertTrue(banners.canPost(plain))
     }
 
-    private func bannerEntry(_ id: String) throws -> FeedEntry {
+    private func bannerEntry(_ id: String, otp: Bool = false) throws -> FeedEntry {
         try JSONDecoder().decode(FeedEntry.self, from: Data("""
         {"id":"\(id)","appName":"App","packageName":"sample.app","title":"Message","text":"Hi","timestamp":1,
-        "category":"message","muted":false,"iconUrl":"/api/icons/sample.app","replyId":"reply"}
+        "category":"\(otp ? "otp" : "message")","muted":false,"iconUrl":"/api/icons/sample.app","replyId":"reply",
+        "otpCode":\(otp ? "\"123456\"" : "null")}
         """.utf8))
     }
 

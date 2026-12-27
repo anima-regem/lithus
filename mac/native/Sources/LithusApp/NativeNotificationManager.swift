@@ -237,24 +237,28 @@ struct RecentNotificationBanners {
 }
 
 struct ActionNotificationBanners {
-    private var actionsByRequest: [String: Set<String>] = [:]
+    private var actionByRequest: [String: String] = [:]
 
     mutating func track(_ entry: FeedEntry) {
-        let ids = [entry.callId, entry.replyId].compactMap { $0 }
-        if !ids.isEmpty { actionsByRequest[entry.id] = Set(ids) }
+        actionByRequest[entry.id] = actionID(for: entry)
     }
 
     func canPost(_ entry: FeedEntry) -> Bool {
-        (entry.callId == nil && entry.replyId == nil) || actionsByRequest[entry.id] != nil
+        guard let id = actionID(for: entry) else { return true }
+        return actionByRequest[entry.id] == id
     }
 
     mutating func untrack(_ requestID: String) {
-        actionsByRequest[requestID] = nil
+        actionByRequest[requestID] = nil
     }
 
     mutating func close(_ actionID: String) -> Set<String> {
-        let requestIDs = Set(actionsByRequest.filter { $0.value.contains(actionID) }.keys)
+        let requestIDs = Set(actionByRequest.filter { $0.value == actionID }.keys)
         for id in requestIDs { untrack(id) }
         return requestIDs
+    }
+
+    private func actionID(for entry: FeedEntry) -> String? {
+        entry.callId ?? (entry.otpCode == nil ? entry.replyId : nil)
     }
 }
