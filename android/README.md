@@ -19,7 +19,9 @@ Mac Bluetooth pairing have not been verified.
 
 Replying to an SMS in Google Messages and declining a simulated call in Google
 Phone, including with the screen locked, were also verified only on an Android 15
-emulator. Other messaging, dialer, and calling apps are untested.
+emulator. The reply and a decline were also checked after companion association and
+the Notification Access toggle, with the full SMS text reaching the relay.
+Other messaging, dialer, and calling apps are untested.
 
 ## Try pairing and forwarding
 
