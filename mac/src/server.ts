@@ -26,6 +26,7 @@ interface ConnectedDevice {
 type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
 const limit = 32 * 1024;
 const replayWindow = 60_000;
+const staleAfter = 10 * 60_000;
 const version: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 const dashboard = readFileSync(new URL("../../public/index.html", import.meta.url));
 
@@ -99,6 +100,7 @@ export function createLithusServer({
   const dashboards = new WebSocketServer({ noServer: true, maxPayload: limit });
   const phones = new WebSocketServer({ noServer: true, maxPayload: limit });
   const seenNonces = new Map<string, number>();
+  const seenIds = new Set<string>();
   let qrCache: { uri: string; svg: Promise<string> } | undefined;
 
   function settings(): Settings {
@@ -136,8 +138,9 @@ export function createLithusServer({
     for (const socket of dashboards.clients) send(socket, message);
   }
 
-  function ingest(input: IncomingNotification): FeedEntry {
-    const currentSettings = settings();
+  function ingest(input: IncomingNotification, stale = false): FeedEntry {
+    // A code delivered late must not replace whatever is on the clipboard now.
+    const currentSettings = stale ? { ...settings(), autoCopyOtp: false } : settings();
     const muted = currentSettings.mutedApps.includes(input.packageName);
     const entry: FeedEntry = {
       ...input, ...classifyNotification(input), id: randomUUID(), timestamp: input.timestamp ?? Date.now(), muted,
@@ -346,13 +349,25 @@ export function createLithusServer({
             client.close(4003, "Invalid encrypted frame");
             return;
           }
+          const id = isRecord(plaintext) && typeof plaintext.id === "string" && plaintext.id.length <= 64
+            ? plaintext.id : undefined;
           try {
             if (!isRecord(plaintext)) throw new Error("Expected JSON object");
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
-            else if (plaintext.type === "notification") ingest(parseNotification(plaintext.payload));
-            else throw new Error("Unknown message type");
+            else if (plaintext.type === "notification") {
+              // The phone resends until acknowledged, so the same id can arrive twice.
+              if (id === undefined || !seenIds.has(id)) {
+                ingest(parseNotification(plaintext.payload),
+                  typeof plaintext.ageMs === "number" && plaintext.ageMs > staleAfter);
+              }
+              if (id !== undefined) {
+                seenIds.add(id);
+                if (seenIds.size > 1000) seenIds.delete(seenIds.values().next().value!);
+                sendEncrypted({ type: "ack", id });
+              }
+            } else throw new Error("Unknown message type");
           } catch {
-            sendEncrypted({ type: "error", error: "Invalid device message" });
+            sendEncrypted({ type: "error", error: "Invalid device message", id });
           }
         });
       });

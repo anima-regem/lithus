@@ -51,9 +51,10 @@ bypasses Notification Access and does not verify Android's redaction behavior.
 ## Architecture and protocol
 
 The Android notification listener forwards new notifications while forwarding
-is enabled and the Mac is connected. Ongoing, foreground-service, group
-summary, and Lithus notifications are excluded. The phone does not backfill
-or persist notifications while offline. The companion classifies notifications,
+is enabled. Ongoing, foreground-service, group
+summary, and Lithus notifications are excluded. Until the Mac acknowledges
+them, up to 200 notifications are kept in app-private storage and resent in
+order; turning forwarding off or disconnecting discards them. The companion classifies notifications,
 keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
 effects, but leaves its notifications in the feed.
@@ -113,9 +114,22 @@ Example plaintext inside the encrypted frame:
 ```
 
 `timestamp` is Unix epoch milliseconds; the server uses the receipt time if it
-is absent. Android sends `{"type":"ping"}` to check the connection, and the
-server responds with `{"type":"pong"}`. Invalid device messages receive
-`{"type":"error","error":"Invalid device message"}`.
+is absent. A notification message also carries a unique `id` and `ageMs`,
+the time it has waited on the phone. The server replies
+`{"type":"ack","id":"…"}`, ignores a repeated `id`, and does not auto-copy a
+code older than 10 minutes. Android sends `{"type":"ping"}` once to check the
+connection when the app is opened or Wi-Fi returns, and the server responds
+with `{"type":"pong"}`. Invalid device messages receive
+`{"type":"error","error":"Invalid device message","id":"…"}` and are not resent.
+
+## Battery
+
+Lithus sends no periodic traffic: an idle connection costs no packets or
+wakeups. While the Mac is unreachable and notifications are waiting, the
+phone retries with an inexact alarm that backs off from 1 to 15 minutes, so
+delivery after the Mac returns can take that long (longer in deep Doze) unless
+a new notification or a Wi-Fi reconnect triggers it sooner. Update the Mac
+companion and the Android app together.
 
 **HTTP endpoints** (loopback-only except `POST /api/notify`):
 

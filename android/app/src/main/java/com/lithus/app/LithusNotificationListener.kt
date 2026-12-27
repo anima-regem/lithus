@@ -9,7 +9,7 @@ class LithusNotificationListener : NotificationListenerService() {
     private val config by lazy { LithusConfig(this) }
 
     override fun onListenerConnected() {
-        LithusRelayClient.refresh(config)
+        LithusRelayClient.refresh(this, config)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -22,6 +22,7 @@ class LithusNotificationListener : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
         val appName = resolveAppName(sbn.packageName)
+        LithusRelayClient.refresh(this, config)
         LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime)
     }
 
