@@ -48,6 +48,34 @@ a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
 phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
 bypasses Notification Access and does not verify Android's redaction behavior.
 
+## App sharing to Mac
+
+Install the open-source ADB and scrcpy tools on your Mac:
+
+```sh
+brew install scrcpy android-platform-tools
+```
+
+Enable **Developer Options** once on your Android phone (usually by tapping
+**Build number** seven times in **About phone**). Turn on **USB debugging**,
+plug in a data cable, and accept the authorization prompt. Alternatively, on
+Android 11 or newer, enable **Wireless debugging** on a trusted network and
+use the dashboard's **Wireless debugging setup**. Enter the pairing address
+and six-digit code, then connect to the separate address on the main Wireless
+debugging screen.
+
+In **App windows**, click **Check phone**, select the authorized device, then
+search for an Android app and choose **Open in window**. With Android 10+
+and scrcpy 3.0+, the app opens on its own virtual display and you can use it with the
+Mac keyboard and mouse. You can also open an app from a notification on the
+selected phone, or choose **Mirror phone screen** to control its main display.
+Some Android apps and devices restrict what can appear on a virtual display.
+
+Close the native window or use **Close** in the dashboard to stop mirroring.
+Lithus does not poll ADB or run any app-sharing workload when no window is
+open. Android's own debugging settings and any separate ADB connection are
+independent of Lithus; disable debugging when you no longer need it.
+
 ## Architecture and protocol
 
 The Android notification listener forwards new notifications while forwarding
@@ -129,6 +157,15 @@ server responds with `{"type":"pong"}`. Invalid device messages receive
 | `DELETE /api/notifications` | Clear the feed. |
 | `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
 | `POST /api/test` | Generate a sample with `{"type":"otp"}` or `{"type":"missed_call"}`. |
+| `GET /api/apps/status` | Check ADB and scrcpy availability, devices and open windows on demand. |
+| `GET /api/apps/list?serial=…` | List launchable Android apps on the selected ADB device. |
+| `POST /api/apps/pair` | Pair wireless debugging with `{hostPort, code}`. |
+| `POST /api/apps/connect` | Connect to a paired device's debugging address with `{hostPort}`. |
+| `POST /api/apps/open` | Open a window with `{serial, packageName?, appName?, displaySize?}`. Omit `packageName` to mirror the phone. |
+| `POST /api/apps/close` | Stop a window with `{id}`. |
+
+The local dashboard WebSocket sends `app_windows` with the current window list
+on connect and whenever a window opens or closes.
 
 For HTTPS ingestion, `ts` is epoch milliseconds and `nonce` is 16 random
 bytes in standard base64. Encrypt only the notification payload object
