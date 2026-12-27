@@ -34,6 +34,25 @@ test("ignores unrelated numbers, money, years and phone numbers", () => {
   })), { category: "otp", otpCode: "482716" });
 });
 
+test("accepts year-shaped verification codes unless they appear in date or copyright context", () => {
+  assert.deepEqual(classifyNotification(sample({ text: "Use 2026 to verify your account" })),
+    { category: "otp", otpCode: "2026" });
+  for (const text of ["Code © 2026", "Code copyright 2026", "Code January 1, 2026",
+    "Code dated 01/01/2026", "Code dated 2026-01-01"]) {
+    assert.deepEqual(classifyNotification(sample({ text })), { category: "other" }, text);
+  }
+});
+
+test("ignores masked phone numbers and phone suffixes in OTP messages", () => {
+  for (const text of ["We sent a verification code to your phone ending in 1234",
+    "Code sent to the number that ends in 1234", "Code sent to **** 1234", "Code sent to xxx-1234",
+    "Verification sent to +12345678"]) {
+    assert.equal(classifyNotification(sample({ text })).otpCode, undefined, text);
+  }
+  assert.deepEqual(classifyNotification(sample({ text: "Your code is 526371 for your phone ending in 1234" })),
+    { category: "otp", otpCode: "526371" });
+});
+
 test("detects missed calls by known dialer package or notification text", () => {
   for (const packageName of [
     "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",
@@ -44,6 +63,12 @@ test("detects missed calls by known dialer package or notification text", () => 
   assert.deepEqual(classifyNotification(sample({
     appName: "WhatsApp", title: "1 MISSED CALL from Anna",
   })), { category: "missed_call" });
+});
+
+test("matches missed calls as complete words", () => {
+  assert.deepEqual(classifyNotification(sample({ title: "2 missed calls" })), { category: "missed_call" });
+  assert.deepEqual(classifyNotification(sample({ appName: "WhatsApp", text: "I missed calling you yesterday" })),
+    { category: "message" });
 });
 
 test("recognizes common message apps by package or app name", () => {
