@@ -6,6 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "build:dmg": "bash scripts/build-dmg.sh",
     "start": "node dist/src/index.js",
     "test": "npm run build && node --test dist/test/*.test.js"
   },
