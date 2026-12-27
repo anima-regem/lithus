@@ -14,26 +14,39 @@ internal object QrCodeDecoder {
         return read(RGBLuminanceSource(width, height, pixels))?.let(::parsePairingUri)
     }
 
-    fun decode(luminance: ByteArray, width: Int, height: Int, rotationDegrees: Int): PairingInfo? {
-        if (!validDimensions(luminance.size, width, height)) return null
-        fun source(bytes: ByteArray, w: Int, h: Int) =
-            PlanarYUVLuminanceSource(bytes, w, h, 0, 0, w, h, false)
-        read(source(luminance, width, height))?.let { return parsePairingUri(it) }
+    fun decode(
+        luminance: ByteArray,
+        width: Int,
+        height: Int,
+        rotationDegrees: Int,
+        cropLeft: Int = 0,
+        cropTop: Int = 0,
+        cropWidth: Int = width,
+        cropHeight: Int = height,
+    ): PairingInfo? {
+        if (!validDimensions(luminance.size, width, height) ||
+            cropWidth <= 0 || cropHeight <= 0 || cropLeft < 0 || cropTop < 0 ||
+            cropLeft > width - cropWidth || cropTop > height - cropHeight
+        ) return null
+        val visible = PlanarYUVLuminanceSource(luminance, width, height, cropLeft, cropTop, cropWidth, cropHeight, false)
+        read(visible)?.let { return parsePairingUri(it) }
         if (rotationDegrees !in listOf(90, 180, 270)) return null
-        val rowWidth = if (rotationDegrees == 180) width else height
-        val rowCount = if (rotationDegrees == 180) height else width
-        val rotated = ByteArray(luminance.size)
-        for (y in 0 until height) {
-            for (x in 0 until width) {
+        val pixels = visible.matrix
+        val rowWidth = if (rotationDegrees == 180) cropWidth else cropHeight
+        val rowCount = if (rotationDegrees == 180) cropHeight else cropWidth
+        val rotated = ByteArray(pixels.size)
+        for (y in 0 until cropHeight) {
+            for (x in 0 until cropWidth) {
                 val index = when (rotationDegrees) {
-                    90 -> x * rowWidth + height - 1 - y
-                    180 -> (height - 1 - y) * width + width - 1 - x
-                    else -> (width - 1 - x) * rowWidth + y
+                    90 -> x * rowWidth + cropHeight - 1 - y
+                    180 -> (cropHeight - 1 - y) * cropWidth + cropWidth - 1 - x
+                    else -> (cropWidth - 1 - x) * rowWidth + y
                 }
-                rotated[index] = luminance[y * width + x]
+                rotated[index] = pixels[y * cropWidth + x]
             }
         }
-        return read(source(rotated, rowWidth, rowCount))?.let(::parsePairingUri)
+        return read(PlanarYUVLuminanceSource(rotated, rowWidth, rowCount, 0, 0, rowWidth, rowCount, false))
+            ?.let(::parsePairingUri)
     }
 
     private fun validDimensions(size: Int, width: Int, height: Int): Boolean =

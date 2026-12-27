@@ -8,10 +8,12 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import com.lithus.app.databinding.ActivityQrScannerBinding
 import java.util.concurrent.Executors
 
@@ -39,6 +41,11 @@ class QrScannerActivity : AppCompatActivity() {
         if (isFinishing) return
         val active = Any()
         session = active
+        binding.cameraPreview.doOnLayout { bindCamera(active) }
+    }
+
+    private fun bindCamera(active: Any) {
+        if (session !== active || isFinishing) return
         val mainExecutor = ContextCompat.getMainExecutor(this)
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
@@ -52,6 +59,11 @@ class QrScannerActivity : AppCompatActivity() {
                 }
                 val preview = Preview.Builder().build().also { it.surfaceProvider = binding.cameraPreview.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                val useCases = UseCaseGroup.Builder()
+                    .addUseCase(preview)
+                    .addUseCase(analysis)
+                    .setViewPort(checkNotNull(binding.cameraPreview.viewPort))
+                    .build()
                 camera = ScannerCamera(provider, preview, analysis)
                 var submitted = false
                 analysis.setAnalyzer(cameraExecutor) { image ->
@@ -71,7 +83,7 @@ class QrScannerActivity : AppCompatActivity() {
                         }
                     }
                 }
-                provider.bindToLifecycle(this, selector, preview, analysis)
+                provider.bindToLifecycle(this, selector, useCases)
             } catch (_: Exception) {
                 stopCamera()
                 Toast.makeText(this, R.string.camera_unavailable, Toast.LENGTH_LONG).show()
@@ -110,7 +122,11 @@ class QrScannerActivity : AppCompatActivity() {
             buffer.position(row * plane.rowStride)
             buffer.get(luminance, row * width, width)
         }
-        return QrCodeDecoder.decode(luminance, width, height, imageInfo.rotationDegrees)
+        val crop = cropRect
+        return QrCodeDecoder.decode(
+            luminance, width, height, imageInfo.rotationDegrees,
+            crop.left, crop.top, crop.width(), crop.height(),
+        )
     }
 
     private data class ScannerCamera(val provider: ProcessCameraProvider, val preview: Preview, val analysis: ImageAnalysis)

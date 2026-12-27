@@ -36,6 +36,24 @@ class QrCodeDecoderTest {
         }
     }
 
+    @Test fun decodesOnlyInsideTheLuminanceCrop() {
+        val qr = encode(uri)
+        val frameWidth = qr.width * 2 + 16
+        val frameHeight = qr.height + 24
+        val left = qr.width + 16
+        val top = 12
+        val frame = ByteArray(frameWidth * frameHeight) { 255.toByte() }
+        for (y in 0 until qr.height) {
+            for (x in 0 until qr.width) {
+                if (qr[x, y]) frame[(y + top) * frameWidth + left + x] = 0
+            }
+        }
+        assertNotNull(pairing)
+        assertEquals(pairing, QrCodeDecoder.decode(frame, frameWidth, frameHeight, 90, left, top, qr.width, qr.height))
+        assertNull(QrCodeDecoder.decode(frame, frameWidth, frameHeight, 90, 0, top, qr.width, qr.height))
+        assertNull(QrCodeDecoder.decode(frame, frameWidth, frameHeight, 90, left + 1, top, qr.width, qr.height))
+    }
+
     @Test fun rejectsBlankImagesAndInvalidDimensions() {
         assertNull(QrCodeDecoder.decode(IntArray(64 * 64) { -1 }, 64, 64))
         assertNull(QrCodeDecoder.decode(ByteArray(0), 1, 1, 0))
