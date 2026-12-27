@@ -77,7 +77,7 @@ Existing alternatives each carry trade-offs:
 
 ## 6. Known Gaps & Verification Status (v0.1)
 
-- **macOS encrypted traffic verification:** Encrypted LAN traffic has not yet been tested end-to-end on a real MacBook.
+- **macOS encrypted traffic verification:** Verified on macOS at `dcd1d61` using a simulated phone client (OTP and missed call notifications, clipboard copy, and refusal of unencrypted or wrongly keyed messages); end-to-end testing with a real Android phone is still pending.
 - **Android 15+ OTP access:** Android may redact sensitive notification content (including OTPs) on Android 15+; handling for Android 15+ OTP access is still in progress.
 
 ## 7. Non-Goals (v0.1)

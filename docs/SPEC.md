@@ -2,7 +2,7 @@
 
 **Version:** 0.1.0  
 **Repository:** https://github.com/anima-regem/lithus  
-**Protocol Status:** Implemented in `mac/` and `android/` (commit `dcd1d61`; encrypted traffic not yet verified on a real Mac; Android 15+ OTP access in progress)  
+**Protocol Status:** Implemented in `mac/` and `android/` (commit `dcd1d61`; encrypted traffic verified on macOS via simulated phone client; real-phone and Android 15+ OTP delivery unverified)  
 
 ---
 
@@ -219,5 +219,5 @@ Notifications are classified in strict priority order:
   - Strict input validation, 16 KiB payload caps, `execFile` subprocess calls, `0600` permissions on `config.json` and `identity.pem`, and in-memory-only feed.
 - **Current caveats:**
   - Designed for local networks; do not expose port `8765` to the public internet.
-  - Encrypted LAN traffic has not yet been tested end-to-end on a real MacBook.
-  - Android 15+ sensitive notification / OTP redaction handling is still being built.
+  - Encrypted LAN traffic at `dcd1d61` has been verified on macOS using a simulated phone client (OTP and missed call notifications, clipboard copy, and refusal of unencrypted or wrongly keyed messages); real-phone testing is still pending.
+  - Android 15+ sensitive notification / OTP delivery remains unverified.
