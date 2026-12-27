@@ -28,7 +28,13 @@ type BatteryStats = BatteryReading & (
 );
 
 type BatteryResult = BatteryStats & { serial: string; measuredAt: number };
-type BatterySession = { serial: string; startedAt: number; deviceId?: string; startClockTime?: string };
+type BatterySession = {
+  serial: string;
+  startedAt: number;
+  deviceId?: string;
+  startClockTime?: string;
+  mayResetOnUnplug?: boolean;
+};
 type BatteryState = { session: BatterySession | null; lastResult: BatteryResult | null };
 
 export interface BatteryMonitor {
@@ -53,11 +59,12 @@ function number(value: string | undefined): number | undefined {
 }
 
 export function parseBatteryStats(output: string, {
-  appInstalled, uid, startClockTime: initialClock, minDurationMs = defaultMinimum,
+  appInstalled, uid, startClockTime: initialClock, mayResetOnUnplug = false, minDurationMs = defaultMinimum,
 }: {
   appInstalled?: boolean;
   uid?: number;
   startClockTime?: string;
+  mayResetOnUnplug?: boolean;
   minDurationMs?: number;
 } = {}): BatteryStats {
   const duration = /^[ \t]*Time on battery:[ \t]+([^\r\n]*?)(?:[ \t]+\([^\r\n()]*\))?[ \t]+realtime\b/m.exec(output)?.[1].trim();
@@ -96,7 +103,8 @@ export function parseBatteryStats(output: string, {
   if (appInstalled === false || /^[ \t]*Unknown package:[ \t]+com\.lithus\.app[ \t]*\r?$/m.test(output)) {
     return { ...raw, status: "missing_app", reason: "Lithus is not installed on this Android device." };
   }
-  if (timeOnBatteryMs === 0 || (initialClock && startClockTime && startClockTime !== initialClock)) {
+  if (timeOnBatteryMs === 0 || (initialClock && startClockTime &&
+      (startClockTime < initialClock || (!mayResetOnUnplug && startClockTime > initialClock)))) {
     return { ...raw, status: "reset", reason: timeOnBatteryMs === 0
       ? "Android recorded no time on battery. Unplug the phone before reading again."
       : "Android’s battery stats start time changed during the measurement. Cancel and start a new measurement." };
@@ -203,7 +211,9 @@ export function createBatteryMonitor({
         const reset = await shell(serial, ["dumpsys", "batterystats", "--reset"]);
         if (!/^[ \t]*Battery stats reset\.[ \t]*\r?$/m.test(reset)) throw new BatteryError(503, "Android did not confirm the battery stats reset.");
         const startedAt = now();
-        const session = { serial, startedAt, deviceId, startClockTime: clockTime(await shell(serial, charged)) };
+        const baseline = parseBatteryStats(await shell(serial, charged));
+        const session = { serial, startedAt, deviceId, startClockTime: baseline.startClockTime,
+          mayResetOnUnplug: baseline.currentlyOnBattery === false && baseline.timeOnBatteryMs === 0 };
         await save({ session, lastResult: null });
         return { session };
       });
@@ -222,9 +232,13 @@ export function createBatteryMonitor({
         }
         const options = await app(serial);
         const output = await shell(serial, charged);
-        const result = { ...parseBatteryStats(output, { ...options, startClockTime: session.startClockTime, minDurationMs }),
-          serial, measuredAt: now() };
-        const active = result.status === "ok" ? null : session;
+        const result = { ...parseBatteryStats(output, { ...options, startClockTime: session.startClockTime,
+          mayResetOnUnplug: session.mayResetOnUnplug, minDurationMs }), serial, measuredAt: now() };
+        const active = result.status === "ok" ? null
+          : (result.status === "too_short" || result.status === "missing_data") &&
+              result.startClockTime && result.timeOnBatteryMs
+            ? { ...session, startClockTime: result.startClockTime, mayResetOnUnplug: false }
+            : session;
         await save({ session: active, lastResult: result });
         return { session: active, result };
       });

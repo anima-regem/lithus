@@ -153,6 +153,40 @@ test("does not reset the phone if app checks fail and blocks mismatched devices"
   await assert.rejects(controller.measure(), error(409));
 });
 
+test("accepts Android's initial reset on unplugging a charged phone", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
+  await create().start(serial);
+  outputs.charged = report.replace(startClockTime, "2026-12-27-13-02-00");
+  assert.equal((await create().measure()).result.status, "ok");
+});
+
+test("detects a reset after an unplugged baseline or after a short reading", async (t) => {
+  const { create, outputs } = await fixture(t);
+  const chargedReset = report.replace(startClockTime, "2026-12-27-13-02-00");
+  const laterReset = report.replace(startClockTime, "2026-12-27-13-45-00");
+
+  outputs.charged = report.replace("currently on battery: false", "currently on battery: true");
+  await create().start(serial);
+  outputs.charged = chargedReset;
+  assert.equal((await create().measure()).result.status, "reset");
+  await create().cancel();
+
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
+  await create().start(serial);
+  outputs.charged = chargedReset.replace("2d 3h 4m 5s 678ms", "30s 0ms");
+  assert.equal((await create().measure()).result.status, "too_short");
+  outputs.charged = laterReset;
+  assert.equal((await create().measure()).result.status, "reset");
+});
+
+test("rejects a battery start time earlier than the plugged-in baseline", async (t) => {
+  const { create, outputs } = await fixture(t);
+  await create().start(serial);
+  outputs.charged = report.replace(startClockTime, "2026-12-26-13-01-39");
+  assert.equal((await create().measure()).result.status, "reset");
+});
+
 test("status preserves empty state and reports when ADB is unavailable", async (t) => {
   const { stateFile } = await fixture(t);
   const monitor = createBatteryMonitor({
