@@ -351,19 +351,26 @@ setTheme(readParams.get('theme')==='light'?'light':'dark');
 setView(Object.hasOwn(chapters,readParams.get('view'))?readParams.get('view'):'devices');
 mode.onclick = () => setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 const search = document.querySelector('#search');
+const feed = document.querySelector('#feed');
 const feedback = document.querySelector('#mac-feedback');
 const dialog = document.querySelector('#demo-dialog');
 const dialogBody = document.querySelector('#dialog-body');
 let filter = 'All';
 let call = activeCall;
+let replyDraft = '';
 function renderFeed() {
   const query = search.value.trim().toLowerCase();
   const source = call ? [call,...entries] : entries;
   const results = source.filter(item=>(filter==='All'||item.category===filter)&&`${item.title} ${item.body}`.toLowerCase().includes(query));
-  document.querySelector('#feed').innerHTML = results.length ? results.map(item=>notice(item)).join('') : '<p class="empty card">No matching notifications.</p>';
+  feed.innerHTML = results.length ? results.map(item=>notice(item)).join('') : '<p class="empty card">No matching notifications.</p>';
+  const replyInput=feed.querySelector('.reply input');
+  if (replyInput) replyInput.value=replyDraft;
   document.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.filter===filter));
 }
 search.oninput = renderFeed;
+feed.addEventListener('input',event=>{
+  if (event.target.matches('.reply input')) replyDraft=event.target.value;
+});
 function showDemo(title,body) {
   document.querySelector('#dialog-title').textContent=title;
   dialogBody.innerHTML=body;
@@ -412,7 +419,7 @@ document.addEventListener('submit',event=>{
   if (!event.target.matches('.reply')) return;
   event.preventDefault();
   const input = event.target.querySelector('input');
-  if (input.value.trim()) { input.value='';feedback.textContent='Demo reply sent.'; }
+  if (input.value.trim()) { replyDraft='';input.value='';feedback.textContent='Demo reply sent.'; }
 });
 function switchDemo(id,update) {
   const button=document.getElementById(id);
