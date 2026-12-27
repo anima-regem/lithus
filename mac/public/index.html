@@ -49,6 +49,12 @@
     .feed li:last-child { padding-bottom: 0; }
     .meta { justify-content: space-between; font-size: .83rem; color: var(--muted); margin-bottom: .2rem; }
     .notice-actions { margin-top: .5rem; }
+    .app-controls { display: grid; gap: .5rem; margin-top: .85rem; }
+    .app-controls input, .app-controls select { width: 100%; height: auto; padding: .35rem; font: inherit; }
+    details.app-controls summary { cursor: pointer; }
+    details.app-controls[open] summary { margin-bottom: .5rem; }
+    .app-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .app-row button { flex-shrink: 0; }
     .otp { color: var(--accent); letter-spacing: .045em; }
     .missed { color: var(--amber); }
     #feedback { font-size: .85rem; min-height: 1.4em; margin-top: .75rem; }
@@ -86,6 +92,35 @@
           </dl>
           <button type="button" id="regenerate">Regenerate Key</button>
           <small>Changing the key disconnects paired phones.</small>
+        </section>
+        <section>
+          <h2>App windows</h2>
+          <p>On your Mac, install <code>brew install scrcpy android-platform-tools</code>. On Android, enable Developer Options once, then turn on USB or Wireless debugging and authorize your Mac.</p>
+          <p>Lithus adds no background app-sharing work when no window is open. It checks the phone only when you ask.</p>
+          <div class="actions">
+            <button type="button" id="checkApps">Check phone</button>
+          </div>
+          <p id="appStatus" role="status">Phone not checked yet.</p>
+          <ul id="adbDevices" class="feed"></ul>
+          <details class="app-controls">
+            <summary>Wireless debugging setup</summary>
+            <p>Use the separate pairing and connection addresses shown on your phone. Pair once, then connect on the same trusted Wi-Fi network.</p>
+            <div class="app-controls">
+              <label>Pairing address <input id="adbPairAddress" placeholder="192.168.1.20:37123" autocomplete="off"></label>
+              <label>Pairing code <input id="adbPairCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+              <div><button type="button" id="adbPair">Pair</button></div>
+              <label>Connection address <input id="adbConnectAddress" placeholder="192.168.1.20:39555" autocomplete="off"></label>
+              <div><button type="button" id="adbConnect">Connect</button></div>
+            </div>
+          </details>
+          <div class="app-controls">
+            <label>Phone for app windows <select id="appPhone" disabled><option value="">No phone connected</option></select></label>
+            <div><button type="button" id="mirrorPhone" disabled>Mirror phone screen</button></div>
+            <label>Search apps <input id="appSearch" type="search" disabled></label>
+          </div>
+          <ul id="androidApps" class="feed"></ul>
+          <h3>Open windows</h3>
+          <ul id="appWindows" class="feed"><li>No open windows.</li></ul>
         </section>
         <section>
           <h2>Settings</h2>
@@ -146,6 +181,10 @@
     let feedRevision = 0;
     let statusRevision = 0;
     let saving = false;
+    let appStatus = null;
+    let appList = [];
+    let appListRevision = 0;
+    let windowRevision = 0;
     const filterButtons = [...document.querySelectorAll('[data-filter]')];
     const feedback = (message, error = false) => {
       byId('feedback').textContent = message;
@@ -178,6 +217,88 @@
     function showDevices(devices) {
       byId('phones').textContent = devices.length + (devices.length === 1 ? ' phone' : ' phones');
       byId('phones').title = devices.map((device) => device.name).join(', ');
+    }
+    function renderWindows(windows) {
+      const rows = windows.map(({ id, appName, serial }) => {
+        const row = create('li', '', 'app-row');
+        row.append(create('span', appName + ' · ' + serial),
+          button('Close', () => request('/api/apps/close', 'POST', { id })));
+        return row;
+      });
+      byId('appWindows').replaceChildren(...(rows.length ? rows : [create('li', 'No open windows.')]));
+    }
+    async function openApp(packageName, appName) {
+      const serial = byId('appPhone').value;
+      await request('/api/apps/open', 'POST', { serial, packageName, appName });
+      feedback('Opening ' + (appName || 'phone screen') + '…');
+    }
+    function renderApps() {
+      const search = byId('appSearch').value.trim().toLowerCase();
+      const rows = appList.flatMap(({ label, packageName }) => {
+        if (![label, packageName].some((value) => value.toLowerCase().includes(search))) return [];
+        const row = create('li', '', 'app-row');
+        const name = create('span', label);
+        name.title = packageName;
+        row.append(name, button('Open in window', () => openApp(packageName, label)));
+        return [row];
+      });
+      byId('androidApps').replaceChildren(...(rows.length ? rows : [create('li', 'No matching apps.')]));
+    }
+    async function loadApps() {
+      const serial = byId('appPhone').value;
+      const revision = ++appListRevision;
+      byId('mirrorPhone').disabled = !serial || !appStatus.scrcpyAvailable;
+      byId('appSearch').disabled = true;
+      appList = [];
+      byId('androidApps').replaceChildren();
+      renderFeed();
+      if (!serial || !appStatus.supportsAppWindows) return;
+      byId('androidApps').append(create('li', 'Loading apps…'));
+      try {
+        const apps = await request('/api/apps/list?serial=' + encodeURIComponent(serial));
+        if (revision !== appListRevision) return;
+        appList = apps;
+        byId('appSearch').disabled = !appList.length;
+        renderApps();
+      } catch (error) {
+        if (revision !== appListRevision) return;
+        byId('androidApps').replaceChildren(create('li', error.message));
+      }
+    }
+    async function checkPhone() {
+      const control = byId('checkApps');
+      if (control.disabled) return;
+      control.disabled = true;
+      const revision = windowRevision;
+      byId('appStatus').textContent = 'Checking phone…';
+      try {
+        appStatus = await request('/api/apps/status');
+        const { adbAvailable, scrcpyAvailable, scrcpyVersion, supportsAppWindows, devices, windows } = appStatus;
+        const scrcpy = scrcpyAvailable ? 'scrcpy ' + (scrcpyVersion || 'version unknown') : 'scrcpy not found';
+        byId('appStatus').textContent = [
+          adbAvailable ? 'ADB available' : 'ADB not found', scrcpy,
+          supportsAppWindows ? 'App windows supported' : 'App windows require scrcpy 3.0+',
+        ].join(' · ');
+        if (revision === windowRevision) renderWindows(windows);
+        byId('adbDevices').replaceChildren(...(devices.length ? devices.map(({ model, serial, state }) =>
+          create('li', (model ? model.replaceAll('_', ' ') + ' · ' : '') + serial + ' · ' +
+            (state === 'device' ? 'authorized' : state))) : [create('li', 'No ADB devices found.')]));
+        const picker = byId('appPhone');
+        const previous = picker.value;
+        const options = devices.filter(({ state }) => state === 'device').map(({ serial, model }) => {
+          const option = create('option', (model ? model.replaceAll('_', ' ') + ' · ' : '') + serial);
+          option.value = serial;
+          return option;
+        });
+        picker.disabled = !options.length;
+        picker.replaceChildren(...(options.length ? options : [new Option('No phone connected', '')]));
+        picker.value = options.some(({ value }) => value === previous) ? previous : options[0]?.value || '';
+        await loadApps();
+      } catch (error) {
+        byId('appStatus').textContent = error.message;
+      } finally {
+        control.disabled = false;
+      }
     }
     function setSettings(value) {
       settings = value;
@@ -233,6 +354,11 @@
               [...settings.mutedApps, entry.packageName],
           })));
         }
+        if (byId('appPhone').value && /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(entry.packageName)) {
+          const open = button('Open app', () => openApp(entry.packageName, entry.appName));
+          open.disabled = !appStatus?.supportsAppWindows;
+          actions.append(open);
+        }
         li.append(actions);
         return li;
       });
@@ -277,6 +403,9 @@
           showDevices(payload);
         } else if (type === 'received') {
           feedback(payload.title + ': ' + payload.text);
+        } else if (type === 'app_windows') {
+          windowRevision++;
+          renderWindows(payload);
         } else if (type === 'status') {
           statusRevision++;
           showStatus(payload);
@@ -328,6 +457,22 @@
         input.value = '';
         input.disabled = false;
       }
+    }));
+    byId('checkApps').addEventListener('click', run(checkPhone));
+    byId('appPhone').addEventListener('change', run(loadApps));
+    byId('appSearch').addEventListener('input', renderApps);
+    byId('mirrorPhone').addEventListener('click', run(() => openApp()));
+    byId('adbPair').addEventListener('click', run(async () => {
+      const { message } = await request('/api/apps/pair', 'POST', {
+        hostPort: byId('adbPairAddress').value.trim(), code: byId('adbPairCode').value,
+      });
+      byId('adbPairCode').value = '';
+      feedback(message);
+    }));
+    byId('adbConnect').addEventListener('click', run(async () => {
+      const { message } = await request('/api/apps/connect', 'POST', { hostPort: byId('adbConnectAddress').value.trim() });
+      feedback(message);
+      await checkPhone();
     }));
     byId('regenerate').addEventListener('click', run(async () => {
       if (!confirm('Regenerate the key and disconnect paired phones?')) return;
