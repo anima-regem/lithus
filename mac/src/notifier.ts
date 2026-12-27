@@ -17,19 +17,23 @@ function appleString(value: string): string {
 }
 
 export function createNotifier({ platform = process.platform, runner = runCommand,
-  log = console.warn }: {
+  log = console.warn, nativeNotifications = process.env.LITHUS_NATIVE_NOTIFICATIONS === "1" }: {
   platform?: NodeJS.Platform;
   runner?: CommandRunner;
   log?: (message: string) => void;
+  nativeNotifications?: boolean;
 } = {}): Notifier {
   return async (notification, settings) => {
     const title = `Lithus · ${notification.appName}`;
     const hint = notification.callId ? "Decline it in the Lithus dashboard" : "";
     const body = [notification.title, notification.text, hint].filter(Boolean).join(" — ");
     if (platform === "darwin") {
-      const sound = settings.soundEnabled ? ' sound name "default"' : "";
-      const script = `display notification ${appleString(body)} with title ${appleString(title)}${sound}`;
-      const effects = [runner("osascript", ["-e", script])];
+      const effects: Promise<void>[] = [];
+      if (!nativeNotifications) {
+        const sound = settings.soundEnabled ? ' sound name "default"' : "";
+        const script = `display notification ${appleString(body)} with title ${appleString(title)}${sound}`;
+        effects.push(runner("osascript", ["-e", script]));
+      }
       if (notification.otpCode && settings.autoCopyOtp) {
         effects.push(runner("pbcopy", [], notification.otpCode));
       }
