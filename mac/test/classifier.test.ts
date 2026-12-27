@@ -43,6 +43,16 @@ test("accepts year-shaped verification codes unless they appear in date or copyr
   }
 });
 
+test("ignores masked phone numbers and phone suffixes in OTP messages", () => {
+  for (const text of ["We sent a verification code to your phone ending in 1234",
+    "Code sent to the number that ends in 1234", "Code sent to **** 1234", "Code sent to xxx-1234",
+    "Verification sent to +12345678"]) {
+    assert.equal(classifyNotification(sample({ text })).otpCode, undefined, text);
+  }
+  assert.deepEqual(classifyNotification(sample({ text: "Your code is 526371 for your phone ending in 1234" })),
+    { category: "otp", otpCode: "526371" });
+});
+
 test("detects missed calls by known dialer package or notification text", () => {
   for (const packageName of [
     "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",
