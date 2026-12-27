@@ -198,6 +198,18 @@ test("mirrors Mac copies to the phone only while it is wanted and the screen is 
   assert.equal(latest.text, "latest while off");
   phone.send({ type: "done", id: latest.id });
 
+  phone.send({ type: "screen", on: false });
+  phone.send({ type: "ping" });
+  assert.deepEqual(await phone.next(), { type: "pong" });
+  clipboard.copy!("held for later");
+  const manual = api("/api/send/clipboard");
+  const sent = await phone.next();
+  phone.send({ type: "done", id: sent.id });
+  assert.equal((await manual).status, 200);
+  phone.send({ type: "screen", on: true });
+  phone.send({ type: "ping" });
+  assert.deepEqual(await phone.next(), { type: "pong" });
+
   await api("/api/settings", JSON.stringify({ autoSendClipboard: false }));
   assert.equal(clipboard.copy, undefined);
   await api("/api/settings", JSON.stringify({ autoSendClipboard: true }));

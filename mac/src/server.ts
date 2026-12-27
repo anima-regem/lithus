@@ -200,6 +200,8 @@ export function createLithusServer({
 
   async function sendToPhones(message: { type: string; [field: string]: unknown }): Promise<void> {
     if (!devices.size) throw new RequestError(409, "No phone is connected");
+    // A copy held for a sleeping phone is older than what is being sent now.
+    if (message.type === "clipboard") for (const phone of devices.values()) phone.pendingClipboard = undefined;
     const results = await Promise.allSettled([...devices.values()].map((phone) => deliver(phone, message)));
     if (!results.some((result) => result.status === "fulfilled")) {
       throw new RequestError(502, "The phone did not receive the item");
