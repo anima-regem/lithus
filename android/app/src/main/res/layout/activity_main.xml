@@ -131,6 +131,13 @@
                     android:text="@string/pair_detail"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/scan_qr_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/scan_qr_code" />
+
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"

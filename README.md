@@ -27,11 +27,11 @@ environment you can instead run `cd android && ./gradlew assembleDebug` and
 install `app/build/outputs/apk/debug/app-debug.apk` on your device. Lithus
 requires Android 8.0 or newer.
 
-Put both devices on the same trusted Wi-Fi network. Copy and paste the dashboard's
-pairing URI in Lithus, or enter the IP, port, pairing key, and certificate pin
-manually, then tap **Connect**. An Android QR scanner that supports custom links
-can also open the dashboard QR in Lithus. Use the Android screen's test buttons
-to try the paired connection.
+Put both devices on the same trusted Wi-Fi network. In Lithus on Android, tap
+**Scan QR Code** and point the camera at the pairing QR code on the Mac
+dashboard. Lithus connects automatically. Without a camera, paste the dashboard's
+pairing URI or enter the IP, port, pairing key, and certificate pin manually,
+then tap **Connect**. Use the Android screen's test buttons to try the connection.
 
 **For OTPs on Android 15 or newer**, open Bluetooth settings on your Mac and
 tap **Associate Mac Companion** in Lithus. In Android's system device chooser,

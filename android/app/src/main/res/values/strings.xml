@@ -20,7 +20,11 @@
     <string name="forwarding">Forward phone notifications</string>
     <string name="forwarding_detail">When enabled, Lithus sends new notifications to your paired Mac on your trusted Wi-Fi network.</string>
     <string name="pair_title">Pair your Mac</string>
-    <string name="pair_detail">Paste the pairing URI from the Mac dashboard or fill in its connection details.</string>
+    <string name="pair_detail">Scan the pairing QR code on your Mac dashboard, or enter the pairing details below.</string>
+    <string name="scan_qr_code">Scan QR Code</string>
+    <string name="scan_qr_instructions">Point your camera at the Lithus pairing QR code on your Mac dashboard. Lithus will connect automatically.</string>
+    <string name="camera_permission_denied">Camera permission is needed to scan. You can still paste your pairing URI or enter the details manually.</string>
+    <string name="camera_unavailable">The camera is unavailable. Paste the pairing URI or enter the details manually instead.</string>
     <string name="pairing_uri">Pairing URI</string>
     <string name="use_pairing_uri">Use Pairing URI</string>
     <string name="mac_host">Mac IP or hostname</string>
