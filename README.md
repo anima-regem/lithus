@@ -127,8 +127,9 @@ device traffic.
   `{"type":"devices","payload":<array of {id,name}>}`,
   `{"type":"status","payload":<status>}`, `{"type":"cleared"}`, and
   `{"type":"closed","id":"…"}` when a reply or call ID stops being usable.
-  Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
-  the incoming payload.
+  `{"type":"app_icon","packageName":"…"}` signals that clients can reload
+  the icon. Feed entries add `id`, `category`, `muted`, `iconUrl`, and, for
+  OTPs, `otpCode` to the incoming payload.
 
 The device handshake is `{"type":"challenge","nonce":"…"}` (Mac to phone),
 `{"type":"auth","proof":"…"}` (phone to Mac), then `{"type":"auth_ok"}`.
@@ -169,6 +170,7 @@ only as encrypted WebSocket frames:
 | Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
 | Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
 | Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
+| Phone to Mac | `{"type":"app_icon","packageName":"…","mime":"image/png","data":"<base64>"}` for an app with a forwarded notification; queued once per app per connection |
 | Phone to Mac | `{"type":"result","requestId":"…","ok":true}`, or `"ok":false` with `"reason":"locked"` when the reply action requires unlocking or `"reason":"gone"` when the notification can no longer be acted on |
 | Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
 
@@ -189,6 +191,7 @@ server responds with `{"type":"pong"}`. Invalid device messages receive
 | `POST /api/settings` | Update any of `autoCopyOtp`, `soundEnabled`, or `mutedApps` (array of package names). |
 | `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
 | `GET /api/notifications` | Read the recent feed, newest received first. |
+| `GET /api/icons/:packageName` | Get the cached phone PNG or an SVG fallback. Pass `?name=…` to label a fallback when no built-in icon exists. |
 | `DELETE /api/notifications` | Clear the feed. |
 | `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
 | `POST /api/reply` | Reply with `{"id":"<replyId>","text":"…"}`. |

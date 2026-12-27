@@ -112,6 +112,7 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
   const { api, port, key, pin, dashboardPort } = await fixture(t);
   const dashboard = await api("/");
   assert.equal(dashboard.status, 200);
+  assert.match(dashboard.headers.get("content-security-policy") ?? "", /(?:^|; )img-src 'self';/);
   assert.match(await dashboard.text(), /<title>Lithus/);
   const response = await api("/api/status");
   assert.equal(response.status, 200);
@@ -190,6 +191,7 @@ test("device authentication, ping, and live OTP delivery from a paired phone", a
   const entry = await live;
   assert.deepEqual(entry, {
     ...sample, id: (entry as { id: string }).id, category: "otp", otpCode: "064321", muted: false,
+    iconUrl: "/api/icons/com.example.bank?name=Bank+SMS",
   });
   assert.deepEqual(await (await api("/api/notifications")).json(), [entry]);
   assert.deepEqual(effects, [entry]);
@@ -256,6 +258,59 @@ test("WebSocket rejects plaintext, tampered and replayed frames after pairing", 
     phone.send(JSON.stringify(message));
     assert.equal((await closed)[0], 4003);
   }
+});
+
+test("serves fallbacks and replaces them with icons uploaded in encrypted phone frames", async (t) => {
+  const { api, device, key, lan, ws } = await fixture(t);
+  const packageName = "com.whatsapp";
+  const iconPath = "/api/icons/" + packageName;
+  const fallback = await api(iconPath);
+  assert.equal(fallback.status, 200);
+  assert.equal(fallback.headers.get("content-type"), "image/svg+xml; charset=utf-8");
+  assert.match(await fallback.text(), /<svg/);
+  assert.equal(await lan(iconPath), 403);
+  for (const path of ["/api/icons", "/api/icons/", "/api/icons/%ff", "/api/icons/" + "x".repeat(256)]) {
+    assert.equal((await api(path)).status, 400);
+  }
+  assert.match(await (await api("/api/icons/com.example?name=Bank%20%26%20Chat")).text(), />B<\/text>/);
+
+  const dashboard = new WebSocket(ws + "/ws/dashboard");
+  t.after(() => dashboard.terminate());
+  await once(dashboard, "open");
+  const phone = device();
+  await authenticate(phone, key);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRdcAAAAASUVORK5CYII=", "base64");
+  const message = { type: "app_icon", packageName, mime: "image/png", data: png.toString("base64") };
+  const rejected = nextFrame(phone, "enc");
+  phone.send(JSON.stringify(frame(key, 1, { ...message, data: "invalid" })));
+  const error = await rejected;
+  assert.deepEqual(open(Buffer.from(key, "base64url"), error.iv, error.ct, String(error.seq)), {
+    type: "error", error: "Invalid device message",
+  });
+
+  const notification = nextMessage(dashboard, "notification");
+  phone.send(JSON.stringify(frame(key, 2, { type: "notification", payload: {
+    ...sample, packageName, appName: "WhatsApp & Chats",
+  } })));
+  const entry = await notification as { iconUrl: string };
+  const url = new URL(entry.iconUrl, "http://localhost");
+  assert.equal(url.pathname, iconPath);
+  assert.equal(url.searchParams.get("name"), "WhatsApp & Chats");
+  assert.deepEqual(await (await api("/api/notifications")).json(), [entry]);
+  assert.equal((await api(entry.iconUrl)).headers.get("content-type"), "image/svg+xml; charset=utf-8");
+
+  const updated = nextFrame(dashboard, "app_icon");
+  phone.send(JSON.stringify(frame(key, 3, message)));
+  assert.deepEqual(await updated, { type: "app_icon", packageName });
+  const actual = await api(entry.iconUrl + "&v=1");
+  assert.equal(actual.status, 200);
+  assert.equal(actual.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await actual.arrayBuffer()), png);
+
+  const closed = once(phone, "close");
+  phone.send(JSON.stringify({ ...message, packageName: "com.example.plaintext" }));
+  assert.equal((await closed)[0], 4003);
+  assert.equal((await api("/api/icons/com.example.plaintext")).headers.get("content-type"), "image/svg+xml; charset=utf-8");
 });
 
 test("quick tests populate a newest-first feed and muted apps do not alert", async (t) => {

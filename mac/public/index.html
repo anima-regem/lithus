@@ -48,6 +48,8 @@
     .feed li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
     .feed li:last-child { padding-bottom: 0; }
     .meta { justify-content: space-between; font-size: .83rem; color: var(--muted); margin-bottom: .2rem; }
+    .app-source { display: flex; align-items: center; gap: .5rem; }
+    .app-icon { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
     .notice-actions { margin-top: .5rem; }
     .app-controls { display: grid; gap: .5rem; margin-top: .85rem; }
     .app-controls input, .app-controls select { width: 100%; height: auto; padding: .35rem; font: inherit; }
@@ -169,6 +171,7 @@
     let statusRevision = 0;
     let saving = false;
     const drafts = new Map();
+    const iconVersions = new Map();
     const sending = new Set();
     let appStatus = null;
     let appList = [];
@@ -374,7 +377,16 @@
         const at = new Date(entry.timestamp);
         const time = create('time', at.toLocaleString());
         time.dateTime = at.toISOString();
-        meta.append(create('strong', entry.appName), time);
+        const source = create('span', '', 'app-source');
+        if (entry.iconUrl) {
+          const icon = create('img', '', 'app-icon');
+          icon.alt = '';
+          const version = iconVersions.get(entry.packageName);
+          icon.src = version ? entry.iconUrl + '&v=' + version : entry.iconUrl;
+          source.append(icon);
+        }
+        source.append(create('strong', entry.appName));
+        meta.append(source, time);
         li.append(meta);
         if (entry.title) li.append(create('strong', entry.title));
         if (entry.text) li.append(create('p', entry.text));
@@ -442,12 +454,15 @@
         } finally { loading = null; }
       }));
       socket.addEventListener('message', ({ data }) => {
-        const { type, payload, id } = JSON.parse(data);
+        const { type, payload, id, packageName } = JSON.parse(data);
         if (type === 'notification') {
           feedRevision++;
           if (loading) loading.additions.unshift(payload);
           entries = [payload, ...entries.filter((entry) => entry.id !== payload.id)].slice(0, 200);
           renderFeed();
+        } else if (type === 'app_icon') {
+          iconVersions.set(packageName, (iconVersions.get(packageName) || 0) + 1);
+          if (entries.some((entry) => entry.packageName === packageName)) renderFeed();
         } else if (type === 'cleared') {
           feedRevision++;
           if (loading) loading.cleared = true;
