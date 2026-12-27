@@ -32,6 +32,8 @@ import java.util.concurrent.TimeUnit
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RETRYING, REJECTED }
 
+data class Forwarded(val appName: String, val at: Long)
+
 @MainThread
 object LithusRelayClient {
     private data class Target(val pairing: PairingInfo, val deviceName: String, val deviceId: String)
@@ -46,6 +48,9 @@ object LithusRelayClient {
     private val listeners = mutableSetOf<(ConnectionState) -> Unit>()
     private val replies = mutableMapOf<String, (String) -> Unit>()
     var inbox: ((JSONObject) -> Unit)? = null
+    var lastForwarded: Forwarded? = null
+        private set
+    var onForwarded: (() -> Unit)? = null
     private var target: Target? = null
     private var socket: WebSocket? = null
     private var state = ConnectionState.DISCONNECTED
@@ -269,6 +274,12 @@ object LithusRelayClient {
             // An "error" reply means the Mac will never accept this entry, so it is dropped too.
             (type == "ack" || type == "error") && id == inFlight -> {
                 if (message.optBoolean("needIcon")) outbox?.first?.takeIf { it.id == id }?.let { sendIcon(it.packageName) }
+                if (type == "ack") {
+                    outbox?.first?.takeIf { it.id == id }?.let {
+                        lastForwarded = Forwarded(it.appName, System.currentTimeMillis())
+                        onForwarded?.invoke()
+                    }
+                }
                 outbox?.remove(id)
                 inFlight = null
                 runVerified()

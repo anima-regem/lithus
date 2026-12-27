@@ -42,8 +42,8 @@ Other messaging, dialer, and calling apps are untested.
 2. In Lithus on Android, tap **Scan QR Code** in **Pair your Mac**. Allow camera
    access when prompted, then point the camera at the pairing QR code on the Mac
    dashboard. Lithus fills in the pairing details and connects automatically.
-   If camera access is unavailable, paste the dashboard's pairing URI and tap
-   **Use Pairing URI**, or enter the Mac IP, port, pairing key, and certificate
+   If camera access is unavailable, tap **Enter details manually**, then paste
+   the dashboard's pairing URI and tap **Use Pairing URI**, or enter the Mac IP, port, pairing key, and certificate
    pin manually, then tap **Connect**.
 3. Once connected, tap **Send Test OTP** or **Send Test Missed Call** and confirm
    the test reaches the Mac dashboard. These tests do not require Notification

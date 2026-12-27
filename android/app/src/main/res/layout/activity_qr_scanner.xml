@@ -1,36 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="16dp"
-        android:text="@string/scan_qr_code"
-        android:textAppearance="?attr/textAppearanceTitleLarge" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp"
-        android:text="@string/scan_qr_instructions"
-        android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-    <androidx.camera.view.PreviewView
-        android:id="@+id/camera_preview"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="#000000" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/cancel_scan"
-        style="@style/Widget.Material3.Button.TextButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:text="@android:string/cancel" />
+    <LinearLayout android:id="@+id/scan_header" style="@style/Lithus.Card" android:layout_margin="12dp" android:padding="16dp">
+        <TextView style="@style/Lithus.Section" android:text="@string/scan_qr_title" android:accessibilityHeading="true" tools:targetApi="28" />
+        <TextView style="@style/Lithus.Body" android:text="@string/scan_qr_instructions"  />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginHorizontal="12dp" android:layout_weight="1">
+        <androidx.camera.view.PreviewView android:id="@+id/camera_preview" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" />
+        <View android:layout_width="240dp" android:layout_height="240dp" android:layout_gravity="center" android:background="@drawable/reticle" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <Button android:id="@+id/cancel_scan" style="@style/Lithus.Pill" android:layout_width="match_parent" android:layout_margin="12dp" android:text="@string/cancel" />
 </LinearLayout>
