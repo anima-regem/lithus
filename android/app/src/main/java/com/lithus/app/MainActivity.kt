@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
             binding.permissionsCard, binding.pairCard, binding.lastCard,
         )
         if (largeText) listOf(binding.macRow, binding.sendActions, binding.lastRow).forEach(::stack)
+        else if (resources.configuration.screenWidthDp < 360) stack(binding.sendActions)
         showDisclosure(
             savedInstanceState?.getBoolean(MANUAL_OPEN) == true,
             savedInstanceState?.getBoolean(LINK_OPEN) == true,
