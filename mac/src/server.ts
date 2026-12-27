@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createSecureServer } from "node:https";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import QRCode from "qrcode";
 import { WebSocket, WebSocketServer } from "ws";
 import { classifyNotification, type IncomingNotification } from "./classifier.js";
@@ -9,6 +11,10 @@ import { defaultConfigDir, getLanIp, loadConfig, regenerateKey, saveConfig, type
 import { decodeBase64, open, seal, validProof } from "./crypto.js";
 import { loadIdentity } from "./identity.js";
 import { createNotifier, type DisplayNotification, type Notifier } from "./notifier.js";
+import {
+  chunkSize, createClipboard, Delivery, IncomingFile, maxTextLength, openLink, safeFileName, webLink,
+  type MacClipboard,
+} from "./share.js";
 
 interface ServerOptions {
   configDir?: string;
@@ -16,6 +22,9 @@ interface ServerOptions {
   dashboardPort?: number;
   lanIp?: string;
   notifier?: Notifier;
+  downloadDir?: string;
+  clipboard?: MacClipboard;
+  openUrl?: (url: string) => Promise<void>;
 }
 
 interface ConnectedDevice {
@@ -23,8 +32,17 @@ interface ConnectedDevice {
   name: string;
 }
 
+interface Phone extends ConnectedDevice {
+  send: (message: object) => void;
+  screenOn: boolean;
+  pendingClipboard?: string;
+  incoming: Map<string, IncomingFile>;
+  deliveries: Map<string, Delivery>;
+}
+
 type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
 const limit = 32 * 1024;
+const phoneLimit = 1024 * 1024;
 const replayWindow = 60_000;
 const version: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 const dashboard = readFileSync(new URL("../../public/index.html", import.meta.url));
@@ -86,25 +104,30 @@ export function createLithusServer({
   dashboardPort = 8766,
   lanIp = getLanIp(),
   notifier = createNotifier(),
+  downloadDir = join(homedir(), "Downloads"),
+  clipboard = createClipboard(),
+  openUrl = openLink,
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
   const identity = loadIdentity(configDir);
   let keyBytes = Buffer.from(config.key, "base64url");
   const listeningPort = port ?? config.port;
   const feed: FeedEntry[] = [];
-  const devices = new Map<WebSocket, ConnectedDevice>();
+  const devices = new Map<WebSocket, Phone>();
+  const echoes = new Set<string>();
+  let stopWatching: (() => void) | undefined;
   const dashboards = new WebSocketServer({ noServer: true, maxPayload: limit });
-  const phones = new WebSocketServer({ noServer: true, maxPayload: limit });
+  const phones = new WebSocketServer({ noServer: true, maxPayload: phoneLimit });
   const seenNonces = new Map<string, number>();
   let qrCache: { uri: string; svg: Promise<string> } | undefined;
 
   function settings(): Settings {
-    const { autoCopyOtp, soundEnabled, mutedApps } = config;
-    return { autoCopyOtp, soundEnabled, mutedApps };
+    const { autoCopyOtp, soundEnabled, autoSendClipboard, mutedApps } = config;
+    return { autoCopyOtp, soundEnabled, autoSendClipboard, mutedApps };
   }
 
   function connectionList(): ConnectedDevice[] {
-    return [...devices.values()];
+    return [...devices.values()].map(({ id, name }) => ({ id, name }));
   }
 
   async function status() {
@@ -132,12 +155,163 @@ export function createLithusServer({
     for (const socket of dashboards.clients) send(socket, message);
   }
 
+  function announce(title: string, text: string): void {
+    broadcast({ type: "received", payload: { title, text } });
+    const entry: DisplayNotification = {
+      appName: "Phone", packageName: "lithus.share", title, text, category: "other",
+    };
+    void Promise.resolve().then(() => notifier(entry, settings())).catch(() => {
+      console.warn("Lithus could not deliver a desktop notification.");
+    });
+  }
+
+  function deliver(phone: Phone, message: { type: string; [field: string]: unknown }): Promise<void> {
+    const id = randomUUID();
+    const delivery = new Delivery();
+    phone.deliveries.set(id, delivery);
+    phone.send({ ...message, id });
+    return delivery.completed().finally(() => phone.deliveries.delete(id));
+  }
+
+  async function sendToPhones(message: { type: string; [field: string]: unknown }): Promise<void> {
+    if (!devices.size) throw new RequestError(409, "No phone is connected");
+    const results = await Promise.allSettled([...devices.values()].map((phone) => deliver(phone, message)));
+    if (!results.some((result) => result.status === "fulfilled")) {
+      throw new RequestError(502, "The phone did not receive the item");
+    }
+  }
+
+  async function sendFile(name: string, source: AsyncIterable<Buffer>): Promise<void> {
+    const id = randomUUID();
+    let targets = [...devices.values()].map((phone) => ({ phone, delivery: new Delivery() }));
+    if (!targets.length) throw new RequestError(409, "No phone is connected");
+    // A phone that fails is dropped so the others still get the file.
+    const each = async (step: (target: typeof targets[number]) => Promise<void> | void) => {
+      const results = await Promise.allSettled(targets.map(async (target) => step(target)));
+      targets = targets.filter((_, index) => results[index].status === "fulfilled");
+      if (!targets.length) throw new RequestError(502, "The phone did not receive the file");
+    };
+    const started = [...targets];
+    for (const { phone, delivery } of started) {
+      phone.deliveries.set(id, delivery);
+      phone.send({ type: "file_start", id, name: safeFileName(name) });
+    }
+    let size = 0;
+    const sendChunk = (chunk: Buffer) => each(({ phone, delivery }) => {
+      phone.send({ type: "file_chunk", id, data: chunk.toString("base64") });
+      return delivery.chunkSent();
+    });
+    try {
+      let pending = Buffer.alloc(0);
+      for await (const data of source) {
+        size += data.length;
+        pending = Buffer.concat([pending, data]);
+        while (pending.length >= chunkSize) {
+          await sendChunk(pending.subarray(0, chunkSize));
+          pending = pending.subarray(chunkSize);
+        }
+      }
+      if (pending.length) await sendChunk(pending);
+      await each(({ phone, delivery }) => {
+        phone.send({ type: "file_end", id, size });
+        return delivery.completed();
+      });
+    } catch (error) {
+      for (const { phone } of started) phone.send({ type: "file_abort", id });
+      throw error;
+    } finally {
+      for (const { phone } of started) phone.deliveries.delete(id);
+    }
+  }
+
+  function copiedOnMac(text: string): void {
+    if (echoes.delete(text)) return;
+    echoes.clear();
+    if (!text || text.length > maxTextLength) return;
+    for (const phone of devices.values()) {
+      if (phone.screenOn) void deliver(phone, { type: "clipboard", text }).catch(() => {});
+      else phone.pendingClipboard = text;
+    }
+  }
+
+  function watchClipboard(): void {
+    const wanted = devices.size > 0 && config.autoSendClipboard;
+    if (wanted && !stopWatching) stopWatching = clipboard.watch(copiedOnMac);
+    else if (!wanted && stopWatching) {
+      stopWatching();
+      stopWatching = undefined;
+      for (const phone of devices.values()) phone.pendingClipboard = undefined;
+    }
+  }
+
+  async function receive(phone: Phone, message: Record<string, unknown>): Promise<void> {
+    const { type, id } = message;
+    if (type === "screen" && typeof message.on === "boolean") {
+      phone.screenOn = message.on;
+      const text = phone.pendingClipboard;
+      if (message.on && text !== undefined) {
+        phone.pendingClipboard = undefined;
+        void deliver(phone, { type: "clipboard", text }).catch(() => {});
+      }
+      return;
+    }
+    if (typeof id !== "string" || id.length === 0 || id.length > 64) throw new Error("Invalid transfer id");
+    if (type === "ack" || type === "done" || type === "failed") {
+      phone.deliveries.get(id)?.reply(type);
+      return;
+    }
+    try {
+      if (type === "clipboard") {
+        const { text } = message;
+        if (typeof text !== "string" || !text || text.length > maxTextLength) throw new Error("Invalid clipboard");
+        echoes.add(text);
+        await clipboard.write(text);
+        phone.pendingClipboard = undefined;
+        announce("Clipboard from phone", "Ready to paste on this Mac.");
+        phone.send({ type: "done", id });
+      } else if (type === "link") {
+        const url = webLink(message.url);
+        if (!url) throw new Error("Invalid link");
+        await openUrl(url);
+        announce("Link from phone", url);
+        phone.send({ type: "done", id });
+      } else if (type === "file_start") {
+        if (typeof message.name !== "string" || phone.incoming.has(id) || phone.incoming.size >= 4) {
+          throw new Error("Invalid file");
+        }
+        phone.incoming.set(id, new IncomingFile(downloadDir, message.name));
+      } else if (type === "file_abort") {
+        phone.incoming.get(id)?.discard();
+        phone.incoming.delete(id);
+      } else {
+        const file = phone.incoming.get(id);
+        if (!file) throw new Error("Unknown file or message type");
+        if (type === "file_chunk") {
+          const data = decodeBase64(message.data);
+          if (!data) throw new Error("Invalid file data");
+          file.write(data);
+          phone.send({ type: "ack", id });
+        } else if (type === "file_end") {
+          const path = file.finish(message.size);
+          phone.incoming.delete(id);
+          announce("File from phone", path);
+          phone.send({ type: "done", id });
+        } else throw new Error("Unknown message type");
+      }
+    } catch {
+      phone.incoming.get(id)?.discard();
+      phone.incoming.delete(id);
+      phone.send({ type: "failed", id });
+    }
+  }
+
   function ingest(input: IncomingNotification): FeedEntry {
     const currentSettings = settings();
     const muted = currentSettings.mutedApps.includes(input.packageName);
     const entry: FeedEntry = {
       ...input, ...classifyNotification(input), id: randomUUID(), timestamp: input.timestamp ?? Date.now(), muted,
     };
+    if (!muted && entry.otpCode && currentSettings.autoCopyOtp) echoes.add(entry.otpCode);
     feed.unshift(entry);
     if (feed.length > 200) feed.pop();
     broadcast({ type: "notification", payload: entry });
@@ -152,7 +326,7 @@ export function createLithusServer({
   function updateSettings(body: unknown): void {
     if (!isRecord(body)) throw new RequestError(400, "Invalid settings");
     const next = { ...config };
-    for (const key of ["autoCopyOtp", "soundEnabled"] as const) {
+    for (const key of ["autoCopyOtp", "soundEnabled", "autoSendClipboard"] as const) {
       if (!Object.hasOwn(body, key)) continue;
       const value = body[key];
       if (typeof value !== "boolean") throw new RequestError(400, `Invalid ${key}`);
@@ -168,6 +342,7 @@ export function createLithusServer({
     }
     saveConfig(next, configDir);
     config = next;
+    watchClipboard();
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse, lan: boolean): Promise<void> {
@@ -205,6 +380,7 @@ export function createLithusServer({
         for (const device of phones.clients) device.close(4001, "Pairing key regenerated");
         seenNonces.clear();
         devices.clear();
+        watchClipboard();
         broadcast({ type: "devices", payload: connectionList() });
         const updated = await status();
         broadcast({ type: "status", payload: updated });
@@ -240,6 +416,35 @@ export function createLithusServer({
         json(response, 200, ingest(notification));
         break;
       }
+      case "POST /api/send/link": {
+        const body = await readJson(request);
+        const url = isRecord(body) ? webLink(body.url) : undefined;
+        if (!url) throw new RequestError(400, "Enter an http or https link");
+        await sendToPhones({ type: "link", url });
+        json(response, 200, {});
+        break;
+      }
+      case "POST /api/send/clipboard": {
+        let text: string;
+        try {
+          text = await clipboard.read();
+        } catch {
+          throw new RequestError(500, "Could not read the Mac clipboard");
+        }
+        if (!text || text.length > maxTextLength) {
+          throw new RequestError(400, "The Mac clipboard has no text, or more than 100,000 characters");
+        }
+        await sendToPhones({ type: "clipboard", text });
+        json(response, 200, {});
+        break;
+      }
+      case "POST /api/send/file": {
+        const name = url.searchParams.get("name");
+        if (!name) throw new RequestError(400, "Missing file name");
+        await sendFile(name, request);
+        json(response, 200, {});
+        break;
+      }
       case "POST /api/test": {
         const body = await readJson(request);
         if (!isRecord(body) || (body.type !== "otp" && body.type !== "missed_call")) {
@@ -259,6 +464,7 @@ export function createLithusServer({
   const respond = (lan: boolean) => (request: IncomingMessage, response: ServerResponse) => {
     void handle(request, response, lan).catch((error: unknown) => {
       if (response.headersSent || response.destroyed) return;
+      request.resume();
       if (error instanceof RequestError) json(response, error.status, { error: error.message });
       else {
         console.warn("Lithus could not complete a request.");
@@ -266,7 +472,7 @@ export function createLithusServer({
       }
     });
   };
-  const server = createServer({ requestTimeout: 15_000 }, respond(false));
+  const server = createServer({ requestTimeout: 0 }, respond(false));
   const lanServer = createSecureServer({
     key: identity.pem, cert: identity.cert, minVersion: "TLSv1.2", requestTimeout: 15_000,
     ciphers: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256",
@@ -301,9 +507,16 @@ export function createLithusServer({
         };
         send(client, { type: "challenge", nonce: nonce.toString("base64") });
         client.on("error", () => client.terminate());
+        const phone: Phone = {
+          id: randomUUID(), name, send: sendEncrypted, screenOn: true, incoming: new Map(), deliveries: new Map(),
+        };
         client.on("close", () => {
           clearTimeout(authenticateBy);
+          for (const file of phone.incoming.values()) file.discard();
+          phone.incoming.clear();
+          for (const delivery of phone.deliveries.values()) delivery.reply("failed");
           if (devices.delete(client)) broadcast({ type: "devices", payload: connectionList() });
+          watchClipboard();
         });
         client.on("message", (raw, binary) => {
           if (client.readyState !== WebSocket.OPEN) return;
@@ -322,9 +535,10 @@ export function createLithusServer({
               return;
             }
             clearTimeout(authenticateBy);
-            devices.set(client, { id: randomUUID(), name });
+            devices.set(client, phone);
             send(client, { type: "auth_ok" });
             broadcast({ type: "devices", payload: connectionList() });
+            watchClipboard();
             return;
           }
           if (!isRecord(body) || body.type !== "enc" || typeof body.seq !== "number" ||
@@ -340,13 +554,14 @@ export function createLithusServer({
             client.close(4003, "Invalid encrypted frame");
             return;
           }
+          const invalid = () => sendEncrypted({ type: "error", error: "Invalid device message" });
           try {
             if (!isRecord(plaintext)) throw new Error("Expected JSON object");
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
             else if (plaintext.type === "notification") ingest(parseNotification(plaintext.payload));
-            else throw new Error("Unknown message type");
+            else void receive(phone, plaintext).catch(invalid);
           } catch {
-            sendEncrypted({ type: "error", error: "Invalid device message" });
+            invalid();
           }
         });
       });
@@ -376,6 +591,13 @@ export function createLithusServer({
       }
     },
     close: async () => {
+      stopWatching?.();
+      stopWatching = undefined;
+      for (const phone of devices.values()) {
+        for (const file of phone.incoming.values()) file.discard();
+        phone.incoming.clear();
+      }
+      devices.clear();
       for (const manager of [dashboards, phones]) {
         for (const client of manager.clients) client.terminate();
         manager.close();

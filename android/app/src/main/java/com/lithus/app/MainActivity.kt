@@ -1,8 +1,14 @@
 package com.lithus.app
 
+import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
@@ -20,6 +26,8 @@ class MainActivity : AppCompatActivity() {
     private val associationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         finishAssociation(companionManager.hasActiveAssociation())
     }
+
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +58,8 @@ class MainActivity : AppCompatActivity() {
         binding.connectButton.setOnClickListener { toggleConnection() }
         binding.sendTestOtp.setOnClickListener { sendTest("otp") }
         binding.sendTestCall.setOnClickListener { sendTest("missed_call") }
+        binding.sendClipboard.setOnClickListener { startActivity(Intent(this, ClipboardActivity::class.java)) }
+        setUpTileButton()
         if (savedInstanceState == null) handlePairingIntent(intent)
     }
 
@@ -115,9 +125,28 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             config.savePairing(pairing, binding.deviceNameInput.text.toString())
+            // Links and files from the Mac arrive as notifications.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
         binding.pairingFeedback.text = ""
         LithusRelayClient.refresh(config)
+    }
+
+    private fun setUpTileButton() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            binding.addTile.visibility = View.GONE
+            return
+        }
+        binding.addTile.setOnClickListener {
+            getSystemService(StatusBarManager::class.java).requestAddTileService(
+                ComponentName(this, SendClipboardTile::class.java),
+                getString(R.string.send_clipboard),
+                Icon.createWithResource(this, R.drawable.ic_send_clipboard),
+                mainExecutor,
+            ) {}
+        }
     }
 
     private fun showConnection(state: ConnectionState) {

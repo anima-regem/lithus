@@ -6,7 +6,7 @@ const notification: DisplayNotification = {
   appName: 'App "name"', packageName: "sample.app", title: "Path \\tmp",
   text: 'Code "042716"\nNext line', category: "otp", otpCode: "042716",
 };
-const settings = { autoCopyOtp: true, soundEnabled: true, mutedApps: [] };
+const settings = { autoCopyOtp: true, soundEnabled: true, autoSendClipboard: true, mutedApps: [] };
 
 test("escapes AppleScript strings and copies an OTP using stdin", async () => {
   const calls: unknown[] = [];

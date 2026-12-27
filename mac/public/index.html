@@ -42,6 +42,8 @@
     .setting { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .65rem 0; }
     .setting + .setting { border-top: 1px solid var(--line); }
     input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+    input[type="url"], input[type="file"] { flex: 1; min-width: 0; width: auto; height: auto; font: inherit; font-size: .85rem; color: var(--ink); }
+    input[type="url"] { background: var(--card); border: 1px solid var(--line); border-radius: .55rem; padding: .35rem .55rem; }
     .feed { list-style: none; padding: 0; margin: .8rem 0 0; }
     .feed li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
     .feed li:last-child { padding-bottom: 0; }
@@ -89,10 +91,23 @@
           <h2>Settings</h2>
           <label class="setting">Auto-copy OTP to clipboard <input id="autoCopyOtp" type="checkbox" disabled></label>
           <label class="setting">Notification sound <input id="soundEnabled" type="checkbox" disabled></label>
+          <label class="setting">Send what I copy to the phone <input id="autoSendClipboard" type="checkbox" disabled></label>
           <div id="mutedApps" class="actions"></div>
         </section>
       </div>
       <div class="stack">
+        <section>
+          <h2>Send to phone</h2>
+          <p>Links, files and the clipboard go over the same encrypted connection. Files from the phone land in Downloads.</p>
+          <form id="sendLink" class="actions">
+            <input id="link" type="url" required placeholder="https://" aria-label="Link to send">
+            <button type="submit">Send Link</button>
+          </form>
+          <div class="actions">
+            <input id="files" type="file" multiple aria-label="Files to send">
+            <button type="button" id="sendClipboard">Send Clipboard</button>
+          </div>
+        </section>
         <section>
           <h2>Quick test</h2>
           <p>Try a desktop alert and see it in the feed without pairing a phone.</p>
@@ -166,7 +181,7 @@
     }
     function setSettings(value) {
       settings = value;
-      for (const key of ['autoCopyOtp', 'soundEnabled']) {
+      for (const key of ['autoCopyOtp', 'soundEnabled', 'autoSendClipboard']) {
         byId(key).checked = value[key];
         byId(key).disabled = saving;
       }
@@ -260,6 +275,8 @@
           renderFeed();
         } else if (type === 'devices') {
           showDevices(payload);
+        } else if (type === 'received') {
+          feedback(payload.title + ': ' + payload.text);
         } else if (type === 'status') {
           statusRevision++;
           showStatus(payload);
@@ -281,8 +298,37 @@
       await request('/api/test', 'POST', { type: control.dataset.test });
       feedback('Test notification sent.');
     })));
-    for (const key of ['autoCopyOtp', 'soundEnabled']) byId(key).addEventListener('change', run(() =>
+    for (const key of ['autoCopyOtp', 'soundEnabled', 'autoSendClipboard']) byId(key).addEventListener('change', run(() =>
       saveSettings({ [key]: byId(key).checked })));
+    byId('sendLink').addEventListener('submit', (event) => {
+      event.preventDefault();
+      run(async () => {
+        await request('/api/send/link', 'POST', { url: byId('link').value });
+        byId('link').value = '';
+        feedback('Link sent to the phone.');
+      })();
+    });
+    byId('sendClipboard').addEventListener('click', run(async () => {
+      await request('/api/send/clipboard', 'POST');
+      feedback('Clipboard sent to the phone.');
+    }));
+    byId('files').addEventListener('change', run(async () => {
+      const input = byId('files');
+      const files = [...input.files];
+      input.disabled = true;
+      try {
+        for (const file of files) {
+          feedback('Sending ' + file.name + '…');
+          const response = await fetch('/api/send/file?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Lithus request failed.');
+          feedback(file.name + ' sent to the phone.');
+        }
+      } finally {
+        input.value = '';
+        input.disabled = false;
+      }
+    }));
     byId('regenerate').addEventListener('click', run(async () => {
       if (!confirm('Regenerate the key and disconnect paired phones?')) return;
       showStatus(await request('/api/key/regenerate', 'POST'));
