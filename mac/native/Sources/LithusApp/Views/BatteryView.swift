@@ -1,0 +1,174 @@
+import LithusCore
+import SwiftUI
+
+struct BatteryView: View {
+    @Environment(AppContext.self) private var context
+    @State private var selectedSerial: String?
+    @State private var busy = false
+    @State private var showWireless = false
+    @State private var confirmStart = false
+
+    private var status: BatteryStatusResponse? { context.store.batteryStatus }
+    private var devices: [AdbDevice] { status?.devices.filter { $0.state == "device" } ?? [] }
+
+    var body: some View {
+        GlassSectionHeader(
+            title: "Battery",
+            subtitle: "Measure how much of your Android battery Lithus uses on a typical day.",
+            isPaneTitle: true
+        )
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(title: "Android Device")
+            HStack {
+                Button("Check Phone", systemImage: "arrow.clockwise", action: checkPhone)
+                Button("Wireless Debugging…", systemImage: "wifi") { showWireless = true }
+                if let status {
+                    Label(status.adbAvailable ? "ADB ready" : "ADB unavailable",
+                          systemImage: status.adbAvailable ? "checkmark.circle" : "xmark.circle")
+                        .font(GlassTheme.metadata)
+                        .modifier(GlassPill())
+                }
+            }
+            .disabled(busy)
+            if !devices.isEmpty {
+                Picker("Device", selection: $selectedSerial) {
+                    Text("Choose a device").tag(nil as String?)
+                    ForEach(devices) { device in
+                        Text(device.model?.replacingOccurrences(of: "_", with: " ") ?? device.serial)
+                            .tag(Optional(device.serial))
+                    }
+                }
+                .disabled(busy)
+            } else if let status, status.adbAvailable {
+                Text("No authorized devices. Connect your phone by USB or wireless debugging and authorize this Mac.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+                ForEach(status.devices) { device in
+                    Text("\(device.model ?? device.serial) · \(device.state)")
+                        .font(GlassTheme.metadata)
+                        .foregroundStyle(GlassTheme.secondaryText)
+                }
+            } else if status != nil {
+                Text("ADB is needed to read Android’s battery stats.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+            }
+        }
+        .buttonStyle(GlassPillButtonStyle())
+        .modifier(ReadingCard())
+        .onAppear(perform: checkPhone)
+        .sheet(isPresented: $showWireless) { WirelessDebuggingSheet(onConnect: checkPhone) }
+
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(title: "Measurement")
+            if let session = status?.session {
+                LabeledContent("Started", value: date(session.startedAt))
+                LabeledContent("Device", value: session.serial)
+                Text("Unplug the phone and use it normally without charging it. For a representative reading, aim for a full day. Then reconnect the same phone and read the result.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+                HStack {
+                    Button("Read Result", systemImage: "battery.100percent") {
+                        let serial = selectedSerial
+                        perform { try await context.store.measureBattery(serial: serial) }
+                    }
+                    .buttonStyle(PrimaryCapsuleButtonStyle())
+                    .disabled(status?.adbAvailable != true)
+                    Button("Cancel") {
+                        perform { try await context.store.cancelBatteryMeasurement() }
+                    }
+                    .buttonStyle(GlassPillButtonStyle())
+                }
+            } else {
+                Text("Connect an authorized phone to start. This resets Android’s battery stats, not your Lithus pairing or settings.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+                Button("Start Measurement", systemImage: "play") { confirmStart = true }
+                    .buttonStyle(PrimaryCapsuleButtonStyle())
+                    .disabled(selectedSerial == nil || status?.adbAvailable != true)
+            }
+            if busy {
+                ProgressView().controlSize(.small).accessibilityLabel("Working")
+            }
+        }
+        .disabled(busy)
+        .modifier(ReadingCard())
+        .confirmationDialog("Reset Android battery stats and start?", isPresented: $confirmStart, titleVisibility: .visible) {
+            Button("Start Measurement", role: .destructive) {
+                guard let selectedSerial else { return }
+                perform { try await context.store.startBatteryMeasurement(serial: selectedSerial) }
+            }
+        } message: {
+            Text("Android’s existing battery history will be cleared. Your Lithus pairing and settings will not change.")
+        }
+
+        if let result = status?.lastResult {
+            resultCard(result)
+        }
+    }
+
+    private func resultCard(_ result: BatteryMeasurementResult) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GlassSectionHeader(title: "Latest Result")
+            if result.status == .ok, let percent = result.percentPer24Hours {
+                Text("\(percent.formatted(.number.precision(.fractionLength(2))))% / 24h")
+                    .font(GlassTheme.paneTitle.monospacedDigit())
+                Label(result.meetsGoal == true ? "Within goal · ≤ 0.5% / 24h" : "Above goal · ≤ 0.5% / 24h",
+                      systemImage: result.meetsGoal == true ? "checkmark.circle" : "exclamationmark.circle")
+                    .font(GlassTheme.metadata)
+                    .modifier(GlassPill())
+                Text("Android estimates app usage. The daily rate scales the recorded time on battery to 24 hours.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+            } else {
+                Label(statusTitle(result.status), systemImage: "exclamationmark.circle")
+                    .font(GlassTheme.metadata)
+                    .modifier(GlassPill())
+                Text(result.reason ?? "A daily rate could not be calculated.")
+                    .foregroundStyle(GlassTheme.secondaryText)
+                if result.status == .tooShort {
+                    LabeledContent("Minimum time on battery", value: duration(result.minDurationMs))
+                }
+            }
+            Divider()
+            LabeledContent("Estimated use", value: result.estimatedMah.map { "\($0.formatted(.number.precision(.significantDigits(1...10)))) mAh" } ?? "Not reported")
+            LabeledContent("Battery capacity", value: result.capacityMah.map { "\($0.formatted()) mAh" } ?? "Not reported")
+            LabeledContent("Time on battery", value: result.timeOnBatteryMs.map(duration) ?? "Not reported")
+            LabeledContent("App UID", value: result.uid ?? "Not reported")
+            LabeledContent("Measured", value: date(result.measuredAt))
+        }
+        .modifier(ReadingCard())
+    }
+
+    private func date(_ milliseconds: Int64) -> String {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func duration(_ milliseconds: Int64) -> String {
+        let interval = Duration.milliseconds(milliseconds)
+        return interval.formatted(.units(allowed: [.days, .hours, .minutes, .seconds, .milliseconds], width: .abbreviated))
+    }
+
+    private func statusTitle(_ status: BatteryMeasurementResult.Status) -> String {
+        switch status {
+        case .ok, .missingData: "Missing data"
+        case .tooShort: "Short measurement"
+        case .reset: "Stats reset"
+        case .missingApp: "App not installed"
+        }
+    }
+
+    private func checkPhone() {
+        perform {
+            try await context.store.refreshBatteryStatus()
+            if !devices.contains(where: { $0.serial == selectedSerial }) {
+                selectedSerial = devices.first(where: { $0.serial == status?.session?.serial })?.serial
+                    ?? (devices.count == 1 ? devices.first?.serial : nil)
+            }
+        }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        context.perform {
+            defer { busy = false }
+            try await action()
+        }
+    }
+}

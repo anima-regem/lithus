@@ -113,6 +113,28 @@ public struct RelayClient: Sendable {
         _ = try await perform(post("/api/apps/close", ["id": id]))
     }
 
+    public func getBatteryStatus() async throws -> BatteryStatusResponse {
+        try await decode(request("/api/battery/status"))
+    }
+
+    public func startBatteryMeasurement(serial: String) async throws -> BatteryMeasurementSession {
+        let response: BatteryState = try await decode(post("/api/battery/start", ["serial": serial]))
+        guard let measurement = response.session else { throw Failure.invalidResponse }
+        return measurement
+    }
+
+    public func measureBattery(serial: String?) async throws -> (BatteryMeasurementSession?, BatteryMeasurementResult) {
+        let body = serial.map { ["serial": $0] } ?? [:]
+        let response: BatteryState = try await decode(post("/api/battery/measure", body))
+        guard let result = response.result else { throw Failure.invalidResponse }
+        return (response.session, result)
+    }
+
+    public func cancelBatteryMeasurement() async throws -> BatteryMeasurementResult? {
+        let response: BatteryState = try await decode(post("/api/battery/cancel", [String: String]()))
+        return response.lastResult
+    }
+
     public func fetchIcon(packageName: String, appName: String? = nil) async throws -> Icon {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         guard !packageName.isEmpty, let segment = packageName.addingPercentEncoding(withAllowedCharacters: allowed)
@@ -177,6 +199,11 @@ public struct RelayClient: Sendable {
 
     private struct Message: Decodable { let message: String }
     private struct ErrorBody: Decodable { let error: String }
+    private struct BatteryState: Decodable {
+        let session: BatteryMeasurementSession?
+        let result: BatteryMeasurementResult?
+        let lastResult: BatteryMeasurementResult?
+    }
 
     private func url(_ path: String, scheme: String = "http", query: [URLQueryItem]? = nil) throws -> URL {
         guard (1...65535).contains(port) else { throw Failure.invalidURL }

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
 import { createAppSharing, type AppSharingController } from "../src/appSharing.js";
+import { createBatteryMonitor } from "../src/battery.js";
 import { createLithusServer } from "../src/server.js";
 import type { Settings } from "../src/config.js";
 import { open, seal } from "../src/crypto.js";
@@ -20,13 +21,15 @@ const sample = {
   text: "Your verification code is 064321.", timestamp: 1712345678900,
 };
 
-async function fixture(t: TestContext, appSharing?: AppSharingController, commandTimeout?: number) {
+async function fixture(t: TestContext, appSharing?: AppSharingController, commandTimeout?: number,
+  batteryRunner?: Parameters<typeof createBatteryMonitor>[0]["runner"]) {
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
   const settingsSeen: Settings[] = [];
   const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5", commandTimeout,
-    notifier: async (entry, settings) => { effects.push(entry); settingsSeen.push(settings); }, appSharing });
+    notifier: async (entry, settings) => { effects.push(entry); settingsSeen.push(settings); }, appSharing,
+    battery: batteryRunner && createBatteryMonitor({ configDir, runner: batteryRunner }) });
   const { dashboardPort, port, key, pin } = await server.start();
   let closed: Promise<void> | undefined;
   const close = () => closed ??= server.close();
@@ -380,6 +383,51 @@ test("protects dashboard routes and socket against nonlocal origins and host reb
   await assert.rejects(new Promise((resolve, reject) => {
     get({ hostname: "127.0.0.1", port, path: "/api/status" }, resolve).once("error", reject);
   }));
+});
+
+test("battery routes are local, validate input and persist completed readings", async (t) => {
+  const serial = "emulator-5554";
+  const calls: string[][] = [];
+  const { api, lan } = await fixture(t, undefined, undefined, {
+    async execFile(file, args) {
+      assert.equal(file, "adb");
+      calls.push(args);
+      if (args[0] === "version") return "Android Debug Bridge";
+      if (args[0] === "devices") return `${serial} device model:Pixel_7 transport_id:1`;
+      if (args[3] === "pm") return "package:com.lithus.app uid:10173";
+      if (args[3] === "getprop") return "device-id";
+      if (args[5] === "--reset") return "Battery stats reset.";
+      assert.deepEqual(args, ["-s", serial, "shell", "dumpsys", "batterystats", "--charged", "com.lithus.app"]);
+      return "  Time on battery: 2h 0ms (90.0%) realtime, 1h 0ms (50.0%) uptime\n" +
+        "  Estimated power use (mAh):\n    Capacity: 4800, Computed drain: 230\n    UID u0a173: 2\n";
+    },
+  });
+  const path = "/api/battery/";
+  assert.equal(await lan(path + "status"), 403);
+  for (const [verb, body] of Object.entries({ start: { serial }, measure: {}, cancel: {} })) {
+    assert.equal(await lan(path + verb, body), 403);
+    assert.equal((await api(path + verb, "POST", body, { Origin: "https://elsewhere.example" })).status, 403);
+  }
+  assert.equal((await api(path + "start", "POST", {})).status, 400);
+  assert.equal((await api(path + "start", "POST", { serial: "invalid serial" })).status, 400);
+  assert.equal((await api(path + "measure", "POST", { serial: 0 })).status, 400);
+  assert.equal((await api(path + "measure", "POST", {})).status, 409);
+  assert.deepEqual(calls, []);
+
+  assert.deepEqual(await (await api(path + "status")).json(), {
+    adbAvailable: true, devices: [{ serial, state: "device", model: "Pixel_7", transport: "1" }],
+    session: null, lastResult: null,
+  });
+  const start = await api(path + "start", "POST", { serial });
+  assert.equal(start.status, 200);
+  assert.equal((await start.json()).session.serial, serial);
+  const read = await api(path + "measure", "POST", {});
+  assert.equal(read.status, 200);
+  const { session, result } = await read.json();
+  assert.equal(session, null);
+  assert.equal(result.status, "ok");
+  assert.equal(result.percentPer24Hours, 0.5);
+  assert.deepEqual(await (await api(path + "cancel", "POST", {})).json(), { session: null, lastResult: result });
 });
 
 test("app sharing routes are local and only access ADB on demand", async (t) => {

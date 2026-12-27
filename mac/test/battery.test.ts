@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { BatteryError, createBatteryMonitor, parseBatteryStats } from "../src/battery.js";
+
+const serial = "emulator-5554";
+const startClockTime = "2026-12-27-13-01-39";
+const report = `Statistics since last charge:
+  System starts: 0, currently on battery: false
+  Time on battery: 2d 3h 4m 5s 678ms (98.2%) realtime, 8h 5m 15ms (16.5%) uptime
+  Start clock time: ${startClockTime}
+
+  Estimated power use (mAh):
+    Capacity: 4800, Computed drain: 213, actual drain: 125-250
+    Global
+      cpu: 29.6 apps: 9.44 duration: 26m 49s 657ms
+    UID 1000: 100 ( cpu=45 )
+    UID u0a173: 20.3 ( cpu=1.27 wifi=0.024 )
+    UID u0a174: 11.8 ( cpu=0.0351 )
+
+  All kernel wake locks:
+    Uid u0a173: 2262
+`;
+
+test("uses Android on-battery realtime and only Lithus's UID in the power section", () => {
+  const measured = parseBatteryStats(report.replaceAll("\n", "\r\n"), { uid: 10173 });
+  const expectedMs = 183_845_678;
+  const expectedPercent = 20.3 / 4800 * 100;
+  assert.deepEqual(measured, {
+    estimatedMah: 20.3, capacityMah: 4800, timeOnBatteryMs: expectedMs, uid: "u0a173", startClockTime,
+    currentlyOnBattery: false, minDurationMs: 900_000, status: "ok",
+    percentOfCapacity: expectedPercent, percentPer24Hours: expectedPercent * (86_400_000 / expectedMs), meetsGoal: true,
+  });
+  const numeric = parseBatteryStats(report.replace("UID u0a173: 20.3", "Uid 10173: 200"), { uid: 10173 });
+  assert.ok(numeric.status === "ok");
+  assert.equal(numeric.meetsGoal, false);
+});
+
+test("short, reset and missing readings never have a percentage", () => {
+  const cases = [
+    [report.replace("2d 3h 4m 5s 678ms", "14m 59s 999ms"), { uid: 10173 }, "too_short"],
+    [report.replace("2d 3h 4m 5s 678ms", "0ms"), { uid: 10173 }, "reset"],
+    [report, { uid: 10173, startClockTime: "2026-12-27-12-01-39" }, "reset"],
+    [report, { uid: 10174, appInstalled: false }, "missing_app"],
+    ["Unknown package: com.lithus.app\n", {}, "missing_app"],
+    ["", { uid: 10173 }, "missing_data"],
+    [report, {}, "missing_data"],
+    [report.replace("Capacity: 4800", "Capacity: 0"), { uid: 10173 }, "missing_data"],
+    [report.replace("Capacity: 4800", "Capacity: 4800oops"), { uid: 10173 }, "missing_data"],
+    [report.replace("2d 3h 4m 5s 678ms", "about 24h"), { uid: 10173 }, "missing_data"],
+    [report.replace("    UID u0a173: 20.3 ( cpu=1.27 wifi=0.024 )\n", ""), { uid: 10173 }, "missing_data"],
+  ] as const;
+  for (const [output, options, expected] of cases) {
+    const measured = parseBatteryStats(output, options);
+    assert.equal(measured.status, expected);
+    assert.ok(!("percentPer24Hours" in measured));
+  }
+  const justEnough = report.replace("2d 3h 4m 5s 678ms", "15m 0ms");
+  assert.equal(parseBatteryStats(justEnough, { uid: 10173, startClockTime }).status, "ok");
+  assert.equal(parseBatteryStats(justEnough.replace("15m 0ms", "500ms"), { uid: 10173, minDurationMs: 500 }).status, "ok");
+});
+
+async function fixture(t: TestContext) {
+  const configDir = await mkdtemp(join(tmpdir(), "lithus-battery-"));
+  t.after(() => rm(configDir, { recursive: true, force: true }));
+  const configFile = join(configDir, "config.json");
+  const config = '{"autoCopyOtp":false,"mutedApps":["com.example.app"]}\n';
+  await writeFile(configFile, config);
+  const calls: string[][] = [];
+  const outputs = {
+    devices: `${serial} device model:sdk_gphone64_arm64 transport_id:2\n`,
+    app: "package:com.lithus.app uid:10173\n",
+    reset: "Battery stats reset.\n",
+    charged: report,
+  };
+  const create = () => createBatteryMonitor({ configDir, now: () => 1798347699000, runner: {
+    async execFile(file, args) {
+      assert.equal(file, "adb");
+      calls.push(args);
+      if (args[0] === "version") return "Android Debug Bridge";
+      if (args[0] === "devices") return outputs.devices;
+      assert.equal(args[0], "-s");
+      assert.equal(args[2], "shell");
+      if (args[3] === "getprop") return args[1] === "other-device" ? "other_device_id" : "same_device_id";
+      if (args[3] === "pm") return outputs.app;
+      if (args[5] === "--reset") return outputs.reset;
+      if (args[5] === "--charged") return outputs.charged;
+      throw new Error("Unexpected ADB command");
+    },
+  } });
+  return { create, calls, outputs, config, configFile, stateFile: join(configDir, "battery-measurement.json") };
+}
+
+test("persists start, retry, and reading across restarts without modifying pairing settings", async (t) => {
+  const { create, calls, outputs, config, configFile, stateFile } = await fixture(t);
+  assert.deepEqual(calls, []);
+  const { session } = await create().start(serial);
+  assert.deepEqual(await create().getStatus(), {
+    adbAvailable: true, devices: [{ serial, state: "device", model: "sdk_gphone64_arm64", transport: "2" }],
+    session, lastResult: null,
+  });
+  assert.deepEqual(calls.slice(0, 5), [
+    ["devices", "-l"],
+    ["-s", serial, "shell", "pm", "list", "packages", "-U", "--user", "0", "com.lithus.app"],
+    ["-s", serial, "shell", "getprop", "ro.serialno"],
+    ["-s", serial, "shell", "dumpsys", "batterystats", "--reset"],
+    ["-s", serial, "shell", "dumpsys", "batterystats", "--charged", "com.lithus.app"],
+  ]);
+
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "30s 30ms");
+  const short = await create().measure();
+  assert.deepEqual(short.session, session);
+  assert.equal(short.result.status, "too_short");
+  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { session, lastResult: short.result });
+  outputs.charged = report;
+  const { result, session: finished } = await create().measure("192.0.2.5:37939");
+  assert.equal(result.status, "ok");
+  assert.equal(finished, null);
+  assert.deepEqual(await create().cancel(), { session: null, lastResult: result });
+  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { session: null, lastResult: result });
+  assert.equal(await readFile(configFile, "utf8"), config);
+});
+
+test("does not reset the phone if app checks fail and blocks mismatched devices", async (t) => {
+  const { create, calls, outputs, stateFile } = await fixture(t);
+  const controller = create();
+  const error = (status: number) => (value: unknown) => value instanceof BatteryError && value.status === status;
+  outputs.app = "package:com.lithus.app.debug uid:10174";
+  await assert.rejects(controller.start(serial), error(404));
+  assert.ok(!calls.some((args) => args.includes("--reset")));
+  outputs.app = "package:com.lithus.app uid:10173";
+  outputs.reset = "Permission Denial";
+  await assert.rejects(controller.start(serial), error(503));
+  await assert.rejects(readFile(stateFile), { code: "ENOENT" });
+  outputs.reset = "Battery stats reset.";
+  await controller.start(serial);
+  await assert.rejects(controller.start(serial), error(409));
+  await assert.rejects(controller.measure("other-device"), error(409));
+  assert.deepEqual(await controller.cancel(), { session: null, lastResult: null });
+  await assert.rejects(controller.measure(), error(409));
+});
+
+test("status preserves empty state and reports when ADB is unavailable", async (t) => {
+  const { stateFile } = await fixture(t);
+  const monitor = createBatteryMonitor({
+    configDir: join(stateFile, ".."),
+    runner: { async execFile() { throw new Error("ADB unavailable"); } },
+  });
+  assert.deepEqual(await monitor.getStatus(), { adbAvailable: false, devices: [], session: null, lastResult: null });
+});

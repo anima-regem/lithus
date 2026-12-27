@@ -163,7 +163,7 @@ struct AppWindowsView: View {
     }
 }
 
-private struct WirelessDebuggingSheet: View {
+struct WirelessDebuggingSheet: View {
     @Environment(AppContext.self) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var mode: Mode = .pair

@@ -40,6 +40,21 @@ See the [loopback-only app-sharing API](../README.md#architecture-and-protocol)
 for `/api/apps/status`, `/api/apps/list`, `/api/apps/pair`, `/api/apps/connect`,
 `/api/apps/open` and `/api/apps/close`.
 
+## Measure phone battery use
+
+In the native Mac app, select **Battery** under **Phone apps**. Connect an
+authorized Android device, select it under **Android Device** and choose
+**Start Measurement**. This clears Android's battery statistics, but does not
+change Lithus pairing or settings. Unplug the phone, use it normally without
+charging it and reconnect the same phone when ready. Choose **Read Result**.
+
+Lithus shows Android's estimated mAh for the app, battery capacity, time on
+battery and the estimated percentage of capacity used per 24 hours against the
+0.5% goal. The app needs at least 15 minutes on battery to calculate a rate; a
+full day is more representative. A reset or a missing Android reading is not
+reported as zero use. Lithus doesn't poll the phone or add any work to the
+Android app while the measurement runs.
+
 Run `npm run build`, `npm start`, or `npm test` from `mac/`. Run
 `npm start -- --no-open` to skip opening the browser. Set `PORT` to override the
 TLS LAN port (default 8765), `DASHBOARD_PORT` to override the loopback port
