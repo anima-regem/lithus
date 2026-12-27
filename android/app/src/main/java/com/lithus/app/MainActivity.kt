@@ -1,17 +1,21 @@
 package com.lithus.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.lithus.app.databinding.ActivityMainBinding
@@ -25,6 +29,17 @@ class MainActivity : AppCompatActivity() {
     private var associationPending = false
     private val associationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         finishAssociation(companionManager.hasActiveAssociation())
+    }
+    private val scannerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && !config.connectionRequested) {
+            result.data?.readScannedPairing()?.let { pairing ->
+                showPairing(pairing)
+                connect(pairing)
+            }
+        }
+    }
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) openScanner() else showCameraMessage(R.string.camera_permission_denied)
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -54,6 +69,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         binding.associateMac.setOnClickListener { startAssociation() }
+        binding.scanQrCode.setOnClickListener { scanQrCode() }
         binding.usePairingUri.setOnClickListener { loadPairingUri(binding.pairingUriInput.text.toString()) }
         binding.connectButton.setOnClickListener { toggleConnection() }
         binding.sendTestOtp.setOnClickListener { sendTest("otp") }
@@ -102,12 +118,44 @@ class MainActivity : AppCompatActivity() {
             binding.pairingFeedback.setText(R.string.invalid_pairing_uri)
             return
         }
+        showPairing(pairing)
+        binding.pairingFeedback.setText(R.string.pairing_loaded)
+    }
+
+    private fun showPairing(pairing: PairingInfo) {
         binding.hostInput.setText(pairing.host)
         binding.portInput.setText(pairing.port.toString())
         binding.keyInput.setText(pairing.key)
         binding.pinInput.setText(pairing.pin)
         binding.pairingUriInput.text?.clear()
-        binding.pairingFeedback.setText(R.string.pairing_loaded)
+    }
+
+    private fun scanQrCode() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            showCameraMessage(R.string.camera_unavailable)
+        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            openScanner()
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun openScanner() {
+        if (!config.connectionRequested) scannerLauncher.launch(Intent(this, QrScannerActivity::class.java))
+    }
+
+    private fun showCameraMessage(message: Int) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun connect(pairing: PairingInfo) {
+        config.savePairing(pairing, binding.deviceNameInput.text.toString())
+        // Links and files from the Mac arrive as notifications.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        binding.pairingFeedback.text = ""
+        LithusRelayClient.refresh(config)
     }
 
     private fun toggleConnection() {
@@ -124,11 +172,8 @@ class MainActivity : AppCompatActivity() {
                 binding.pairingFeedback.setText(R.string.invalid_pairing_details)
                 return
             }
-            config.savePairing(pairing, binding.deviceNameInput.text.toString())
-            // Links and files from the Mac arrive as notifications.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+            connect(pairing)
+            return
         }
         binding.pairingFeedback.text = ""
         LithusRelayClient.refresh(config)
@@ -156,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         listOf(
             binding.pairingUriInput, binding.hostInput, binding.portInput,
             binding.keyInput, binding.pinInput, binding.deviceNameInput, binding.usePairingUri,
+            binding.scanQrCode,
         ).forEach { it.isEnabled = !requested }
         binding.connectionStatus.setText(when (state) {
             ConnectionState.DISCONNECTED -> R.string.connection_disconnected
