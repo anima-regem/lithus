@@ -22,6 +22,28 @@ final class LithusAppTests: XCTestCase {
         XCTAssertNil(banners.entryNeedingIcon(for: "sample.app", version: 2, now: start.advanced(by: .seconds(31))))
     }
 
+    func testClosingActionInvalidatesEveryMatchingBannerAndPreventsReposting() throws {
+        let first = try bannerEntry("first")
+        let second = try bannerEntry("second")
+        var call = try bannerEntry("call")
+        call.callId = "incoming"
+        var plain = try bannerEntry("plain")
+        plain.replyId = nil
+        var banners = ActionNotificationBanners()
+        banners.track(first)
+        banners.track(second)
+        banners.track(call)
+        banners.track(plain)
+        XCTAssertTrue(banners.canPost(first))
+        XCTAssertEqual(banners.close("unknown"), [])
+        XCTAssertEqual(banners.close("incoming"), ["call"])
+        XCTAssertFalse(banners.canPost(call))
+        XCTAssertEqual(banners.close("reply"), ["first", "second"])
+        XCTAssertFalse(banners.canPost(first))
+        XCTAssertFalse(banners.canPost(second))
+        XCTAssertTrue(banners.canPost(plain))
+    }
+
     private func bannerEntry(_ id: String) throws -> FeedEntry {
         try JSONDecoder().decode(FeedEntry.self, from: Data("""
         {"id":"\(id)","appName":"App","packageName":"sample.app","title":"Message","text":"Hi","timestamp":1,

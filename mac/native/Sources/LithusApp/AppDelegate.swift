@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         context.store.onIconUpdated = { [weak self] packageName in
             self?.context.notifications.refreshIcon(for: packageName)
         }
+        context.store.onActionClosed = { [weak self] id in
+            self?.context.notifications.closeAction(id)
+        }
         context.store.onReceivedTransfer = { [weak self] item in
             guard let self else { return }
             let soundEnabled = self.context.store.settings?.soundEnabled ?? true

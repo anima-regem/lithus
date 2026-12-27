@@ -11,6 +11,7 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
     @ObservationIgnored var onOpen: (() -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
     @ObservationIgnored private var recentBanners = RecentNotificationBanners()
+    @ObservationIgnored private var actionBanners = ActionNotificationBanners()
     @ObservationIgnored private var packageWork: [String: (id: UUID, task: Task<Void, Never>)] = [:]
     private let store: LithusStore
     private let center: UNUserNotificationCenter?
@@ -69,11 +70,26 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
 
     func deliver(_ entry: FeedEntry, soundEnabled: Bool) {
         guard center != nil, !entry.muted else { return }
+        actionBanners.track(entry)
         enqueue(for: entry.packageName) { manager in
             if let posted = await manager.postEntry(entry, soundEnabled: soundEnabled, requiresIcon: false) {
                 manager.recentBanners.record(entry, iconVersion: posted.iconVersion)
+            } else {
+                manager.actionBanners.untrack(entry.id)
             }
         }
+    }
+
+    func closeAction(_ id: String) {
+        let requestIDs = actionBanners.close(id)
+        guard let center, !requestIDs.isEmpty else { return }
+        recentBanners.remove(requestIDs)
+        remove(Array(requestIDs), from: center)
+    }
+
+    private func remove(_ requestIDs: [String], from center: UNUserNotificationCenter) {
+        center.removePendingNotificationRequests(withIdentifiers: requestIDs)
+        center.removeDeliveredNotifications(withIdentifiers: requestIDs)
     }
 
     func refreshIcon(for packageName: String) {
@@ -102,7 +118,7 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
     }
 
     private func postEntry(_ entry: FeedEntry, soundEnabled: Bool, requiresIcon: Bool) async -> PostedEntry? {
-        guard let center = await authorizedCenter() else { return nil }
+        guard let center = await authorizedCenter(), actionBanners.canPost(entry) else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = entry.appName
@@ -135,7 +151,12 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
         }
 
         let attached = !content.attachments.isEmpty
-        guard attached || !requiresIcon, await post(content, id: entry.id, to: center) else { return nil }
+        guard attached || !requiresIcon, actionBanners.canPost(entry),
+              await post(content, id: entry.id, to: center) else { return nil }
+        guard actionBanners.canPost(entry) else {
+            remove([entry.id], from: center)
+            return nil
+        }
         return PostedEntry(iconVersion: attached ? iconVersion : nil)
     }
 
@@ -208,5 +229,32 @@ struct RecentNotificationBanners {
     mutating func updateIconVersion(_ version: UInt64?, for entry: FeedEntry) {
         guard latest[entry.packageName]?.entry.id == entry.id else { return }
         latest[entry.packageName]?.iconVersion = version
+    }
+
+    mutating func remove(_ requestIDs: Set<String>) {
+        latest = latest.filter { !requestIDs.contains($0.value.entry.id) }
+    }
+}
+
+struct ActionNotificationBanners {
+    private var actionsByRequest: [String: Set<String>] = [:]
+
+    mutating func track(_ entry: FeedEntry) {
+        let ids = [entry.callId, entry.replyId].compactMap { $0 }
+        if !ids.isEmpty { actionsByRequest[entry.id] = Set(ids) }
+    }
+
+    func canPost(_ entry: FeedEntry) -> Bool {
+        (entry.callId == nil && entry.replyId == nil) || actionsByRequest[entry.id] != nil
+    }
+
+    mutating func untrack(_ requestID: String) {
+        actionsByRequest[requestID] = nil
+    }
+
+    mutating func close(_ actionID: String) -> Set<String> {
+        let requestIDs = Set(actionsByRequest.filter { $0.value.contains(actionID) }.keys)
+        for id in requestIDs { untrack(id) }
+        return requestIDs
     }
 }

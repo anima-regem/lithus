@@ -19,11 +19,14 @@ final class LithusStoreTests: XCTestCase {
         XCTAssertEqual(store.notifications.map(\.id), ["n2", "n1"])
         XCTAssertEqual(banners, ["n1"])
 
+        var closed: [String] = []
+        store.onActionClosed = { closed.append($0) }
         store.apply(.closed(id: "r1"))
         XCTAssertNil(store.notifications.first?.replyId)
         XCTAssertEqual(store.notifications.last?.callId, "c1")
         store.apply(.closed(id: "c1"))
         XCTAssertNil(store.notifications.last?.callId)
+        XCTAssertEqual(closed, ["r1", "c1"])
         store.apply(.cleared)
         XCTAssertTrue(store.notifications.isEmpty)
     }

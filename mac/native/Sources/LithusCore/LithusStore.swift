@@ -19,6 +19,7 @@ public final class LithusStore {
     @ObservationIgnored public var onNewUnmutedNotification: ((FeedEntry) -> Void)?
     @ObservationIgnored public var onReceivedTransfer: ((ReceivedItem) -> Void)?
     @ObservationIgnored public var onIconUpdated: ((String) -> Void)?
+    @ObservationIgnored public var onActionClosed: ((String) -> Void)?
 
     private static let feedLimit = 200
     private let relay: RelayClient
@@ -75,6 +76,7 @@ public final class LithusStore {
                 if notifications[index].replyId == id { notifications[index].replyId = nil }
                 if notifications[index].callId == id { notifications[index].callId = nil }
             }
+            onActionClosed?(id)
         case let .appIcon(packageName):
             iconCache.invalidate(packageName: packageName)
             onIconUpdated?(packageName)
