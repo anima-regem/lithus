@@ -44,14 +44,18 @@ final class LithusLauncher: NSObject, NSApplicationDelegate {
         #else
         let runtimeArch = "x86_64"
         #endif
-        let nodeURL = resources.appendingPathComponent("runtime/\(runtimeArch)/node")
+        let runtime = resources.appendingPathComponent("runtime/\(runtimeArch)", isDirectory: true)
+        let nodeURL = runtime.appendingPathComponent("node")
+        let mirroring = runtime.appendingPathComponent("scrcpy", isDirectory: true)
         let process = Process()
         process.executableURL = nodeURL
         process.currentDirectoryURL = app
         process.arguments = [app.appendingPathComponent("dist/src/index.js").path]
         var environment = ProcessInfo.processInfo.environment
         let inheritedPath = environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:\(inheritedPath)"
+        environment["PATH"] = "\(mirroring.path):/opt/homebrew/bin:/usr/local/bin:\(inheritedPath)"
+        environment["ADB"] = mirroring.appendingPathComponent("adb").path
+        environment["SCRCPY_SERVER_PATH"] = mirroring.appendingPathComponent("scrcpy-server").path
         process.environment = environment
 
         let files = FileManager.default

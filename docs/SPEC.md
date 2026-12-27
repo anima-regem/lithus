@@ -104,7 +104,8 @@
   - Cleartext, tampered, or replayed frames are rejected with WebSocket close code `4003`.
 - **Plaintext messages inside encrypted frames:**
   - Phone → Mac: `{"type":"notification","id":"<unique>","ageMs":<milliseconds queued>,"payload":IncomingNotification}` or `{"type":"ping"}` (sent once when the phone's screen turns on, the app is opened, something is shared or Wi-Fi returns, never periodically)
-  - Mac → Phone: `{"type":"ack","id":"…"}`, `{"type":"pong"}` or `{"type":"error","error":"Invalid device message","id":"…"}`
+  - Phone → Mac, after an `ack` with `needIcon`: `{"type":"app_icon",…}`
+  - Mac → Phone: `{"type":"ack","id":"…","needIcon":true?}`, `{"type":"pong"}` or `{"type":"error","error":"Invalid device message","id":"…"}`
   - The Mac ignores a repeated `id` and does not auto-copy a code whose `ageMs` exceeds 10 minutes.
 
 ### 4.3 HTTPS Notification Ingest (`POST /api/notify`)

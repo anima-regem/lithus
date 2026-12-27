@@ -268,6 +268,7 @@ object LithusRelayClient {
             }
             // An "error" reply means the Mac will never accept this entry, so it is dropped too.
             (type == "ack" || type == "error") && id == inFlight -> {
+                if (message.optBoolean("needIcon")) outbox?.first?.takeIf { it.id == id }?.let { sendIcon(it.packageName) }
                 outbox?.remove(id)
                 inFlight = null
                 runVerified()
@@ -285,6 +286,18 @@ object LithusRelayClient {
         if (inFlight == null) {
             handler.removeCallbacks(expectReply)
             flush()
+        }
+    }
+
+    private fun sendIcon(packageName: String) {
+        val context = appContext ?: return
+        // Icons are optional; the Mac shows a fallback without one.
+        runCatching {
+            val icon = AppIconEncoder.encode(context.packageManager.getApplicationIcon(packageName)) ?: return
+            send(
+                JSONObject().put("type", "app_icon").put("packageName", packageName)
+                    .put("mime", "image/png").put("data", icon),
+            )
         }
     }
 

@@ -95,7 +95,9 @@ wake locks for these features.
 
 ## App sharing to Mac
 
-Install the open-source ADB and scrcpy tools on your Mac:
+The universal Lithus Mac DMG includes adb and scrcpy for Apple silicon and
+Intel. There are no extra tools to install. If you're running Lithus from
+source, install adb and scrcpy on your `PATH`, for example with Homebrew:
 
 ```sh
 brew install scrcpy android-platform-tools
@@ -124,21 +126,11 @@ independent of Lithus; disable debugging when you no longer need it.
 ## Architecture and protocol
 
 The Android notification listener forwards new notifications while forwarding
-<<<<<<< HEAD
 is enabled. Ongoing, foreground-service, group
-summary, and Lithus notifications are excluded. Until the Mac acknowledges
-them, up to 200 notifications are kept in app-private storage and resent in
-order; turning forwarding off or disconnecting discards them. The companion classifies notifications,
-||||||| cf56692
-is enabled and the Mac is connected. Ongoing, foreground-service, group
-summary, and Lithus notifications are excluded. The phone does not backfill
-or persist notifications while offline. The companion classifies notifications,
-=======
-is enabled and the Mac is connected. Ongoing, foreground-service, group
 summary, and Lithus notifications are excluded, except incoming calls. Updates
-that only add your own message to a conversation are also skipped. The phone does not backfill
-or persist notifications while offline. The companion classifies notifications,
->>>>>>> origin/main
+that only add your own message to a conversation are also skipped. Until the Mac
+acknowledges them, up to 200 notifications are kept in app-private storage and
+resent in order; turning forwarding off or disconnecting discards them. The companion classifies notifications,
 keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
 effects, but leaves its notifications in the feed.
@@ -165,8 +157,9 @@ device traffic.
   `{"type":"devices","payload":<array of {id,name}>}`,
   `{"type":"status","payload":<status>}`, `{"type":"cleared"}`, and
   `{"type":"closed","id":"…"}` when a reply or call ID stops being usable.
-  Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
-  the incoming payload.
+  `{"type":"app_icon","packageName":"…"}` signals that clients can reload
+  the icon. Feed entries add `id`, `category`, `muted`, `iconUrl`, and, for
+  OTPs, `otpCode` to the incoming payload.
 
 The device handshake is `{"type":"challenge","nonce":"…"}` (Mac to phone),
 `{"type":"auth","proof":"…"}` (phone to Mac), then `{"type":"auth_ok"}`.
@@ -207,6 +200,7 @@ only as encrypted WebSocket frames:
 | Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
 | Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
 | Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
+| Phone to Mac | `{"type":"app_icon","packageName":"…","mime":"image/png","data":"<base64>"}` sent when an `ack` asks for it with `needIcon`, once per app each time the Mac companion runs |
 | Phone to Mac | `{"type":"result","requestId":"…","ok":true}`, or `"ok":false` with `"reason":"locked"` when the reply action requires unlocking or `"reason":"gone"` when the notification can no longer be acted on |
 | Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
 
@@ -216,7 +210,7 @@ result; without one, the action may or may not have happened.
 `timestamp` is Unix epoch milliseconds; the server uses the receipt time if it
 is absent. A notification message also carries a unique `id` and `ageMs`,
 the time it has waited on the phone. The server replies
-`{"type":"ack","id":"…"}`, ignores a repeated `id`, and does not auto-copy a
+`{"type":"ack","id":"…"}` (with `"needIcon":true` if it wants that app's icon), ignores a repeated `id`, and does not auto-copy a
 code older than 10 minutes. Android sends `{"type":"ping"}` once to check the
 connection when the phone's screen turns on, the app is opened, something is shared or
 Wi-Fi returns, and the server responds
@@ -251,6 +245,7 @@ frames up to 1 MiB.
 | `POST /api/send/file?name=<name>` | Stream the request body to connected phones as a file. |
 | `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
 | `GET /api/notifications` | Read the recent feed, newest received first. |
+| `GET /api/icons/:packageName` | Get the cached phone PNG or an SVG fallback. Pass `?name=…` to label a fallback when no built-in icon exists. |
 | `DELETE /api/notifications` | Clear the feed. |
 | `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
 | `POST /api/reply` | Reply with `{"id":"<replyId>","text":"…"}`. |
