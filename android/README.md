@@ -10,9 +10,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-Android compilation has not been run on the Linux development VM, which does not
-have the Android SDK installed. The app has not been run on an emulator or phone.
-Unredacted OTP delivery on Android 15+ is not verified on an emulator or device.
+Verified only on an Android 15 (API 35) emulator, not on a phone: replying to an
+SMS in Google Messages and declining a simulated call in Google Phone,
+including with the screen locked. To see message text there without a
+companion association, the emulator needed
+`adb shell appops set com.lithus.app RECEIVE_SENSITIVE_NOTIFICATIONS allow`;
+before that, Android hid an ordinary SMS. Other messaging, dialer, and calling
+apps are untested. Unredacted OTP delivery on Android 15+ through a companion
+association is not verified on an emulator or device.
 
 ## Try pairing and forwarding
 
@@ -54,7 +59,10 @@ user-approved, system-managed Bluetooth association, not the
 privileged computer profile. If Android cannot discover your Mac or the system
 association is unavailable, OTPs may still be redacted.
 
-The Android app sends new notifications only while connected. It skips ongoing
+To check replies and declines, send the phone a message and reply from the
+dashboard, then call it and click **Decline call**.
+
+The Android app sends new notifications only while connected. Apart from incoming calls, it skips ongoing
 notifications, foreground-service notifications, group summaries, and
 notifications from Lithus itself. Lithus does not store or backfill notifications
 while offline. See the [root README](../README.md) for the protocol and

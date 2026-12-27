@@ -24,7 +24,8 @@ export function createNotifier({ platform = process.platform, runner = runComman
 } = {}): Notifier {
   return async (notification, settings) => {
     const title = `Lithus · ${notification.appName}`;
-    const body = [notification.title, notification.text].filter(Boolean).join(" — ");
+    const hint = notification.callId ? "Decline it in the Lithus dashboard" : "";
+    const body = [notification.title, notification.text, hint].filter(Boolean).join(" — ");
     if (platform === "darwin") {
       const sound = settings.soundEnabled ? ' sound name "default"' : "";
       const script = `display notification ${appleString(body)} with title ${appleString(title)}${sound}`;

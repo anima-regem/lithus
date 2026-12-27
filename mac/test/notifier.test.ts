@@ -41,3 +41,11 @@ test("Linux falls back without throwing or logging notification contents", async
   assert.equal(messages.length, 1);
   assert.doesNotMatch(messages[0], /042716/);
 });
+
+test("an incoming call alert says where to decline it", async () => {
+  const calls: unknown[][] = [];
+  await createNotifier({ platform: "darwin", runner: async (...args) => { calls.push(args); } })(
+    { appName: "Phone", packageName: "dialer", title: "Bob", text: "Incoming call", callId: "c1", category: "incoming_call" },
+    settings);
+  assert.match((calls[0][1] as string[])[1], /Bob — Incoming call — Decline it in the Lithus dashboard/);
+});

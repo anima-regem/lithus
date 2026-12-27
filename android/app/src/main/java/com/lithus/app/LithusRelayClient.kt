@@ -36,6 +36,7 @@ object LithusRelayClient {
     private var proofSent = false
     private var sent = 0L
     private var received = 0L
+    var commandHandler: ((RemoteCommand) -> Boolean)? = null
 
     private val reconnect = Runnable { open() }
     private val expectPong = Runnable { socket?.let { fail(it) } }
@@ -72,7 +73,15 @@ object LithusRelayClient {
         if (next == null) updateState(ConnectionState.DISCONNECTED) else open()
     }
 
-    fun sendNotification(appName: String, packageName: String, title: String, text: String, timestamp: Long): Boolean {
+    fun sendNotification(
+        appName: String,
+        packageName: String,
+        title: String,
+        text: String,
+        timestamp: Long,
+        replyId: String? = null,
+        callId: String? = null,
+    ): Boolean {
         val current = socket ?: return false
         if (state != ConnectionState.CONNECTED || current.queueSize() >= MAX_PENDING_BYTES) return false
         val payload = JSONObject()
@@ -81,8 +90,20 @@ object LithusRelayClient {
             .put("title", title.take(256))
             .put("text", text.take(1500))
             .put("timestamp", timestamp)
+            .put("replyId", replyId)
+            .put("callId", callId)
         val message = JSONObject().put("type", "notification").put("payload", payload)
         return sendEncrypted(message)
+    }
+
+    fun sendClosed(id: String) {
+        sendEncrypted(JSONObject().put("type", "closed").put("id", id))
+    }
+
+    private fun execute(message: JSONObject) {
+        val command = RemoteCommand.parse(message) ?: return
+        val ok = runCatching { commandHandler?.invoke(command) == true }.getOrDefault(false)
+        sendEncrypted(JSONObject().put("type", "result").put("requestId", command.requestId).put("ok", ok))
     }
 
     fun sendTestNotification(type: String): Boolean {
@@ -153,6 +174,7 @@ object LithusRelayClient {
                                     handler.removeCallbacks(expectPong)
                                     handler.postDelayed(ping, KEEPALIVE_MS)
                                 }
+                                execute(plaintext)
                             }
                             else -> throw IllegalArgumentException("Invalid server frame")
                         }
