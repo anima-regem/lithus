@@ -44,7 +44,7 @@ h1,h2,h3,p{margin:0}
 .btn .icon,.pill .icon{width:14px;height:14px}
 .btn:hover,.tab:hover,.navitem:hover{border-color:var(--strong)}
 .primary{background:var(--action);border-color:var(--action);color:white}
-.warn{color:color-mix(in srgb,var(--rose) 72%,var(--ink))}
+.warn{color:color-mix(in srgb,var(--rose) 66%,var(--ink));background:color-mix(in srgb,var(--rose) 11%,var(--card));border-color:color-mix(in srgb,var(--rose) 25%,var(--line))}
 .tone{background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--strong)}
 .card{border:1px solid var(--line);background:var(--card);border-radius:var(--radius)}
 .badge{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);color:var(--strong);background:color-mix(in srgb,var(--accent) 13%,var(--card))}
@@ -77,6 +77,10 @@ h1,h2,h3,p{margin:0}
 .sidebar .logo{width:29px;height:29px}
 .side-device{padding:10px 9px;font-size:12px}
 .side-device .dot{width:5px;height:5px}
+.pair-preview{display:grid;justify-items:center;gap:5px;padding:8px;text-align:center;width:100%}
+.pair-preview:hover{border-color:var(--strong)}
+.pair-preview .qr-code{width:62px;height:62px}
+.qr-code{display:block;background:#fff;border-radius:6px;shape-rendering:crispEdges}
 .sidegroup{display:grid;gap:4px}.sidegroup .label{margin:0 6px 4px}
 .navitem{width:100%;display:flex;gap:8px;align-items:center;text-align:left;padding:6px;color:var(--sub);border-color:transparent;font-size:12px}
 .navitem .icon{width:15px;height:15px}
@@ -88,6 +92,11 @@ h1,h2,h3,p{margin:0}
 .spot{margin:15px 0 15px;padding:11px 12px;gap:10px;background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 14%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--accent) 27%,var(--line))}
 .spot .code{font-weight:750;font-size:25px;line-height:1.25;letter-spacing:.065em;color:var(--ink)}
 .feedhead{margin:0 0 8px}
+.transfer{padding:8px 9px;margin-bottom:12px;flex-wrap:wrap}
+.transfer .minor{display:block}
+.transfer-actions{display:flex;gap:5px;flex-wrap:wrap}
+.phonecard .transfer-actions{margin-top:6px}
+.phonecard .transfer-actions .btn{flex:1}
 .seg{flex-wrap:wrap}
 .seg .btn{border-radius:999px;padding:4px 8px}
 .feed{display:grid;gap:6px}
@@ -120,6 +129,13 @@ h1,h2,h3,p{margin:0}
 .checkline .icon{width:13px;height:13px}
 .checkline .pill{font-size:10px;padding:2px 6px}
 .homebar{width:88px;height:3px;border-radius:99px;background:var(--sub);margin:4px auto 6px}
+.demo-dialog{max-width:min(360px,calc(100% - 32px));width:100%;padding:15px;color:var(--ink);border-color:var(--edge);box-shadow:0 20px 48px #05081670}
+.demo-dialog::backdrop{background:#090c1370}
+.demo-dialog h2{font-size:19px;letter-spacing:-.025em}
+.demo-dialog .qr-code{width:176px;height:176px;margin:12px auto}
+.dialog-body{margin:10px 0;display:grid;gap:8px}
+.dialog-body input{max-width:100%;width:100%;padding:7px;border-radius:8px;border:1px solid var(--edge);background:var(--canvas)}
+.dialog-body .card{padding:7px 8px}
 .footer{margin-top:13px}
 .brandgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .brandblock{padding:16px 20px}
@@ -145,7 +161,7 @@ h1,h2,h3,p{margin:0}
   border:2px dashed #546178;border-radius:16px}
 @media(max-width:1100px){.page{padding-inline:20px}.plate{padding-inline:15px}.devices{gap:15px;grid-template-columns:minmax(0,1fr) 306px}.macbody{grid-template-columns:140px minmax(0,1fr)}.inbox{padding:12px}.sidebar{padding-inline:8px}}
 @media(max-width:900px){.devices{grid-template-columns:1fr;justify-items:center}.device{width:100%;max-width:820px}.device.mobile{max-width:336px}.intro{align-items:start}.intro>.label,.mast .label{display:none}.swatches{grid-template-columns:repeat(6,minmax(0,1fr))}}
-@media(max-width:560px){.page{padding:12px}.mast{flex-wrap:wrap}.mast .tabs{order:3;flex-basis:100%}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:none}.brandgrid{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:20px}.spot .badge,.feedhead>.label{display:none}.notice time{display:none}}
+@media(max-width:560px){.page{padding:12px}.mast{flex-wrap:wrap}.mast .tabs{order:3;flex-basis:100%}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:grid;grid-template-columns:1fr 1fr;gap:7px;border:0;border-bottom:1px solid var(--line)}.sidebar>.sidegroup[aria-label],.sidebar>.row{display:none}.sidebar .side-foot{margin:0}.pair-preview{grid-row:span 2}.brandgrid{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:20px}.spot .badge,.feedhead>.label{display:none}.notice time{display:none}}
 </style>
 </head>
 <body>
@@ -187,6 +203,10 @@ h1,h2,h3,p{margin:0}
   <section class="plate" id="brand" aria-label="Logo and brand" hidden></section>
   <section class="plate" id="menu" aria-label="Mac menu bar mockup" hidden></section>
 </main>
+<dialog id="demo-dialog" class="demo-dialog card" aria-labelledby="dialog-title">
+  <div class="between"><h2 id="dialog-title"></h2><form method="dialog"><button class="btn">Close</button></form></div>
+  <div class="dialog-body" id="dialog-body"></div>
+</dialog>
 <script>
 const paths = {
   monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/>',
@@ -209,12 +229,19 @@ const paths = {
   arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
   moon:'<path d="M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1m0-14-1 1M6 18l-1 1"/>',
+  file:'<path d="M7 3h7l4 4v14H7zM14 3v5h4M10 12h5m-5 4h5"/>',
+  link:'<path d="m9 15 6-6m-7 4-2 2a2.8 2.8 0 0 0 4 4l3-3m3-5 2-2a2.8 2.8 0 0 0-4-4l-3 3"/>',
+  clipboard:'<rect x="6" y="5" width="12" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="var(--secondary)"/><path d="M9 12h6m-6 4h6"/>',
+  window:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-8 3h5v5m0-5-5 5"/>',
 };
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 const logo = (name='app-logo', cls='logo', size='') => `<svg class="${cls}" ${size ? `style="width:${size}px;height:${size}px"` : ''} aria-hidden="true"><use href="#${name}"/></svg>`;
 const badge = (name, color='') => `<span class="badge ${color}">${icon(name)}</span>`;
 const brand = () => `${logo()}<strong class="word">Lithus</strong>`;
 const connected = () => '<span class="pill"><i class="dot"></i>Connected</span>';
+const transferActions = (target, verbose=false) => `<div class="transfer-actions">${[['file','File'],['link','Link'],['clipboard','Clipboard']].map(([glyph,label]) => `<button class="btn" data-transfer="${glyph}" data-target="${target}">${icon(glyph)}${verbose?'Send '+label.toLowerCase():label}</button>`).join('')}</div>`;
+const qrRows = ["11111110010000011011101111111","10000010110110000000101000001","10111010011100101010001011101","10111010110100000111001011101","10111010001011110111101011101","10000010101001111100001000001","11111110101010101010101111111","00000000000011001000100000000","11111011111010100101010101010","10101100010000001111101110001","01011110110110011000110110000","00001101011100111010010101010","01101111010100000100000001100","00111001011011101111111110001","00111011101001111010001111100","00000001111011011001110010010","11110111001010110100100001100","11111100011000001001111110101","10110011000110010000000010100","10111000110100111011100000010","10011010001100010101111110111","00000000111011101110100011111","11111110110001111011101011100","10000010000011011011100010001","10111010110010100100111110110","10111010110000000001010101111","10111010101110011000111111110","10000010110100100000101111010","11111110101100011101011110100"];
+const qr = () => `<svg class="qr-code" viewBox="0 0 37 37" role="img" aria-label="Sample pairing QR, not a live pairing code"><path fill="#111827" d="${qrRows.map((row,y)=>Array.from(row,(bit,x)=>bit==='1'?`M${x+4} ${y+4}h1v1h-1z`:'').join('')).join('')}"/></svg>`;
 const filters = [['All','bell'],['OTPs','key'],['Messages','chat'],['Calls','call']];
 const entries = [
   {category:'OTPs',icon:'key',color:'sky',title:'Northstar Bank',body:'Verification code · 482 910',time:'10:42'},
@@ -244,13 +271,18 @@ document.querySelector('#mac').innerHTML = `
         <div class="row">${brand()}</div>
         <div class="side-device card"><div class="row"><i class="dot"></i><strong>Pixel 9</strong></div><div class="minor micro">Connected via Wi-Fi</div></div>
         <nav class="sidegroup" aria-label="Inbox navigation"><div class="label">Activity</div>${filterButtons(true)}</nav>
-        <div class="sidegroup"><div class="label">Apps</div><button class="navitem" data-search="WhatsApp">${icon('chat')} WhatsApp</button><button class="navitem" data-search="Slack">${icon('grid')} Slack</button><button class="navitem" data-search="Calendar">${icon('cal')} Calendar</button></div>
+        <div class="sidegroup"><div class="label">Phone apps</div><button class="navitem" id="app-windows">${icon('window')} App windows</button><button class="navitem" data-search="WhatsApp">${icon('chat')} WhatsApp</button><button class="navitem" data-search="Slack">${icon('grid')} Slack</button><button class="navitem" data-search="Calendar">${icon('cal')} Calendar</button></div>
+        <button class="pair-preview card" id="pair-qr"><span class="label">Pair a device</span>${qr()}<span class="micro">Show pairing QR</span></button>
         <button class="navitem side-foot" id="settings-toggle" aria-expanded="false">${icon('filter')} Settings</button>
       </aside>
       <div class="inbox">
         <div class="between"><div><div class="label">Activity / Today</div><h2>Inbox</h2></div><label class="search">${icon('search')}<input id="search" type="search" aria-label="Search notifications" placeholder="Search inbox"></label></div>
         <p class="minor">Notifications from Pixel 9.</p>
         ${spotlight()}
+        <section class="transfer card between" aria-label="Send to phone">
+          <div class="row">${badge('arrow')}<div><strong class="notice-title">Send to phone</strong><span class="micro minor">File, link or copied text</span></div></div>
+          ${transferActions('Pixel 9',true)}
+        </section>
         <div class="phonecard card between" id="settings-preview" hidden><span>Auto-copy one-time codes</span><button class="switch" id="autocopy" role="switch" aria-label="Auto-copy one-time codes" aria-checked="true"></button></div>
         <div class="feedhead between"><strong class="label">Recent activity</strong><div class="seg" aria-label="Filter notifications">${filterButtons()}</div></div>
         <div id="feed" class="feed"></div>
@@ -269,6 +301,7 @@ document.querySelector('#android').innerHTML = `
         <div class="between"><div class="row">${badge('monitor','sky')}<div><h3>Studio MacBook</h3><p class="minor">Connected via local Wi-Fi</p></div></div><i class="dot"></i></div>
         <div class="stats"><span>Phone battery 84%</span><span>·</span><span>Synced just now</span></div>
       </section>
+      <section class="phonecard card" aria-label="Send to Mac"><div class="row">${badge('arrow')}<div><h3>Send to Mac</h3><p class="minor">Share over your local connection</p></div></div>${transferActions('Studio MacBook')}</section>
       <section class="phonecard card between"><div class="row">${badge('bell')}<div><h3>Forward notifications</h3><p class="minor" id="forward-text">Forwarding is on</p></div></div><button class="switch" id="forward" role="switch" aria-label="Forward notifications" aria-checked="true"></button></section>
       <section class="phonecard card"><div class="row">${badge('shield','green')}<div><h3>Permissions</h3><p class="minor">Manage what Lithus can access</p></div></div>
         <div class="checklist"><div class="checkline between"><span>Notification access</span><span class="pill">${icon('check')} Allowed</span></div><div class="checkline between"><span>Companion association</span><span class="pill">${icon('check')} Linked</span></div></div>
@@ -317,16 +350,31 @@ setView(Object.hasOwn(chapters,readParams.get('view'))?readParams.get('view'):'d
 mode.onclick = () => setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 const search = document.querySelector('#search');
 const feedback = document.querySelector('#mac-feedback');
+const dialog = document.querySelector('#demo-dialog');
+const dialogBody = document.querySelector('#dialog-body');
 let filter = 'All';
 let call = activeCall;
 function renderFeed() {
   const query = search.value.trim().toLowerCase();
-  const source = filter==='Calls'&&call ? [call,...entries] : entries;
+  const source = call ? [call,...entries] : entries;
   const results = source.filter(item=>(filter==='All'||item.category===filter)&&`${item.title} ${item.body}`.toLowerCase().includes(query));
   document.querySelector('#feed').innerHTML = results.length ? results.map(item=>notice(item)).join('') : '<p class="empty card">No matching notifications.</p>';
   document.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.filter===filter));
 }
 search.oninput = renderFeed;
+function showDemo(title,body) {
+  document.querySelector('#dialog-title').textContent=title;
+  dialogBody.innerHTML=body;
+  dialog.showModal();
+}
+function showTransfer(type,target) {
+  const fields = {
+    file:'<label class="dialog-body">Choose a file <input type="file" required></label>',
+    link:'<label class="dialog-body">Link <input type="url" placeholder="https://example.com" required></label>',
+    clipboard:'<p class="card minor">Sample clipboard text</p>',
+  };
+  showDemo(`Send ${type} to ${target}`,`<p class="minor">Preview only. Nothing leaves this page.</p><form id="transfer-form" class="dialog-body" data-type="${type}">${fields[type]}<button class="btn primary">Preview send</button></form><p class="minor micro" id="dialog-feedback" role="status"></p>`);
+}
 document.addEventListener('click', async event => {
   const button=event.target.closest('button');
   if (!button) return;
@@ -334,6 +382,10 @@ document.addEventListener('click', async event => {
   if (button.hasAttribute('data-open-inbox')) setView('devices');
   if (button.dataset.filter) { filter=button.dataset.filter;renderFeed(); }
   if (button.dataset.search) { search.value=button.dataset.search;filter='All';renderFeed(); }
+  if (button.dataset.transfer) showTransfer(button.dataset.transfer,button.dataset.target);
+  if (button.id==='pair-qr') showDemo('Pair a device',`<p class="minor">On Android, open Lithus and choose Scan QR. Keep both devices on the same trusted Wi-Fi.</p>${qr()}<p class="minor micro">Sample code only. Production also offers a pairing URI and manual details.</p>`);
+  if (button.id==='app-windows') showDemo('Phone app windows',`<p class="minor">Open apps from an authorized Android device in separate Mac windows, or mirror the full display.</p><div class="card between"><strong>Pixel 9</strong><span class="pill"><i class="dot"></i>Authorized · Demo</span></div><div class="card between"><span class="row">${badge('chat','green')} WhatsApp</span><button class="btn" data-window="WhatsApp">Open in window</button></div><button class="btn primary" data-window="Phone screen">${icon('phone')} Mirror phone screen</button><p class="minor micro" id="dialog-feedback" role="status"></p>`);
+  if (button.dataset.window) document.querySelector('#dialog-feedback').textContent=`${button.dataset.window} window requested in this preview.`;
   if (button.id==='decline') { call=null;renderFeed();feedback.textContent='Call declined in this preview.'; }
   if (button.hasAttribute('data-copy')) {
     try { await navigator.clipboard.writeText('482910');button.textContent='Copied'; }
@@ -341,6 +393,13 @@ document.addEventListener('click', async event => {
   }
 });
 document.addEventListener('submit',event=>{
+  if (event.target.id==='transfer-form') {
+    event.preventDefault();
+    const link=event.target.dataset.type==='link' && event.target.querySelector('input').value;
+    const invalid=link && !['http:','https:'].includes(URL.parse(link)?.protocol);
+    document.querySelector('#dialog-feedback').textContent=invalid ? 'Use an http or https link.' : 'Transfer preview complete. Nothing was sent.';
+    return;
+  }
   if (!event.target.matches('.reply')) return;
   event.preventDefault();
   const input = event.target.querySelector('input');
