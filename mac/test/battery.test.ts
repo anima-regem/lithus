@@ -92,6 +92,7 @@ async function fixture(t: TestContext) {
     checkin: "9,0,l,bt,0,183845678,20000000,187200000,30000000,1798376499000,0,0,4800",
     checkinHistory: false,
     checkinExitCode: 0,
+    events: "",
   };
   const create = () => createBatteryMonitor({ configDir, now: () => 1798347699000, runner: {
     async execFile(file, args) {
@@ -110,6 +111,12 @@ async function fixture(t: TestContext) {
         return outputs.app;
       }
       if (args[5] === "--reset") return outputs.reset;
+      if (args[3].includes("logcat -b events ")) {
+        const script = `events=$1
+          logcat() { printf '%s\\n' "$events"; }
+          ${args[3]}`;
+        return (await promisify(execFile)("sh", ["-c", script, "sh", outputs.events])).stdout;
+      }
       if (args[3].includes("dumpsys batterystats -c ") || args[5] === "-c") {
         if (!outputs.checkinHistory) return outputs.checkin;
         const script = `summary=$1
@@ -194,12 +201,18 @@ test("accepts Android's initial reset on unplugging a charged phone", async (t) 
   await create().start(serial);
   outputs.charged = report.replace(startClockTime, "2026-12-27-13-02-00");
   outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
+  outputs.events = `--------- beginning of events
+         1798376498.990000  1000  1001 I battery_status: [5,2,1,2,Li-ion]
+         1798376519.990000  1000  1001 I battery_status: [3,2,1,0,Li-ion]
+         1798377499.990000  1000  1001 I battery_status: [2,2,1,2,Li-ion]`;
   const initial = await create().measure();
   assert.equal(initial.result.status, "ok");
-  assert.equal(initial.result.statsResetAtMs, 1798376520000);
+  assert.ok(!("statsResetAtMs" in initial.result));
+  assert.equal(initial.result.meetsGoal, true);
   const continued = await create().measure();
   assert.equal(continued.result.status, "ok");
-  assert.equal(continued.result.statsResetAtMs, 1798376520000);
+  assert.ok(!("statsResetAtMs" in continued.result));
+  assert.equal(continued.result.meetsGoal, true);
   outputs.checkin = outputs.checkin.replace("1798376520000", "1798379100000");
   const reset = await create().measure();
   assert.equal(reset.result.status, "reset");
@@ -213,10 +226,38 @@ test("warns when a charge reset hides an earlier unplugged stretch before the fi
   await create().start(serial);
   outputs.charged = report.replace("2d 3h 4m 5s 678ms", "16m 8s 690ms");
   outputs.checkin = outputs.checkin.replace("1798376499000", "1798379100000");
+  outputs.events = `         1798376498.990000  1000  1001 I battery_status: [5,2,1,2,Li-ion]
+         1798376519.990000  1000  1001 I battery_status: [3,2,1,0,Li-ion]
+         1798376819.990000  1000  1001 I battery_status: [2,2,1,2,Li-ion]
+         1798379099.990000  1000  1001 I battery_status: [3,2,1,0,Li-ion]`;
   const { result } = await create().measure();
   assert.equal(result.status, "ok");
   assert.equal(result.statsResetAtMs, 1798379100000);
   assert.equal(result.timeOnBatteryMs, 968_690);
+  assert.ok(!("meetsGoal" in result));
+  assert.ok(!("meetsGoal" in (await create().measure()).result));
+});
+
+test("keeps the partial warning when the event buffer does not cover the start", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
+  await create().start(serial);
+  outputs.charged = report;
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
+  outputs.events = "         1798376519.990000  1000  1001 I battery_status: [3,2,1,0,Li-ion]";
+  const { result } = await create().measure();
+  assert.equal(result.status, "ok");
+  assert.equal(result.statsResetAtMs, 1798376520000);
+  assert.ok(!("meetsGoal" in result));
+});
+
+test("omits the goal verdict from a previously saved partial reading", async (t) => {
+  const { create, stateFile } = await fixture(t);
+  await writeFile(stateFile, JSON.stringify({
+    session: null, lastResult: { status: "ok", statsResetAtMs: 1798376520000, meetsGoal: true },
+  }));
+  assert.ok(!("meetsGoal" in (await create().getStatus()).lastResult!));
+  assert.ok(!("meetsGoal" in (await create().cancel()).lastResult!));
 });
 
 test("rejects a reboot without a start-clock change and a reinstall with a different UID", async (t) => {

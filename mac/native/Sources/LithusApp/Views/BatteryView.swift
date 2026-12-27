@@ -120,9 +120,9 @@ struct BatteryView: View {
             if let rate = result.dailyRateLabel {
                 Text(rate)
                     .font(GlassTheme.paneTitle.monospacedDigit())
-                if result.statsResetAtMs == nil {
-                    Label(result.meetsGoal == true ? "Within goal · ≤ 0.5% / 24h" : "Above goal · ≤ 0.5% / 24h",
-                          systemImage: result.meetsGoal == true ? "checkmark.circle" : "exclamationmark.circle")
+                if result.statsResetAtMs == nil, let meetsGoal = result.meetsGoal {
+                    Label(meetsGoal ? "Within goal · ≤ 0.5% / 24h" : "Above goal · ≤ 0.5% / 24h",
+                          systemImage: meetsGoal ? "checkmark.circle" : "exclamationmark.circle")
                         .font(GlassTheme.metadata)
                         .modifier(GlassPill())
                 }

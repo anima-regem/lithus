@@ -26,7 +26,7 @@ type BatteryReading = {
 };
 
 type BatteryStats = BatteryReading & (
-  { status: "ok"; percentOfCapacity: number; percentPer24Hours: number; meetsGoal: boolean } |
+  { status: "ok"; percentOfCapacity: number; percentPer24Hours: number; meetsGoal?: boolean } |
   { status: "too_short" | "reset" | "missing_data" | "missing_app"; reason: string }
 );
 
@@ -154,8 +154,8 @@ export function parseBatteryStats(output: string, {
     const percentOfCapacity = (estimatedMah / capacityMah) * 100;
     const percentPer24Hours = percentOfCapacity * (dayMs / timeOnBatteryMs);
     if (Number.isFinite(percentPer24Hours)) {
-      return { ...raw, ...(statsResetAtMs === undefined ? {} : { statsResetAtMs }),
-        status: "ok", percentOfCapacity, percentPer24Hours, meetsGoal: percentPer24Hours <= 0.5 };
+      return { ...raw, status: "ok", percentOfCapacity, percentPer24Hours,
+        ...(statsResetAtMs === undefined ? { meetsGoal: percentPer24Hours <= 0.5 } : { statsResetAtMs }) };
     }
   }
   return { ...raw, status: "missing_data", reason: "Android did not report all the figures needed for a Lithus estimate." };
@@ -177,7 +177,11 @@ export function createBatteryMonitor({
 
   async function load(): Promise<BatteryState> {
     try {
-      return JSON.parse(await readFile(file, "utf8")) as BatteryState;
+      const state = JSON.parse(await readFile(file, "utf8")) as BatteryState;
+      if (state.lastResult?.status === "ok" && state.lastResult.statsResetAtMs !== undefined) {
+        delete state.lastResult.meetsGoal;
+      }
+      return state;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       return { session: null, lastResult: null };
@@ -257,6 +261,36 @@ export function createBatteryMonitor({
     return Number.isSafeInteger(start) && start > 0 ? start : undefined;
   }
 
+  async function isFirstUnplug(serial: string, baselineMs: number, resetMs: number): Promise<boolean> {
+    // An automatic reset also clears batterystats history. The events buffer is independent.
+    if (!Number.isSafeInteger(baselineMs)) return false;
+    const script = `
+      /^ *[0-9]+[.][0-9]+ / {
+        ms = $1 * 1000
+        if (!seen++) covered = (ms <= baseline)
+        if (ms < previous) unreliable = 1
+        previous = ms
+        if (ms < baseline || ms >= reset + 1 || $0 !~ /^ *[0-9.]+ +[0-9]+ +[0-9]+ +[A-Z] +battery_status[[:space:]]*:/) next
+        sub(/^.* battery_status[[:space:]]*:[[:space:]]*/, "")
+        if ($0 !~ /^\\[[0-9]+,[0-9]+,[01],[0-9]+,/) { unreliable = 1; next }
+        split($0, state, ",")
+        if (state[4] == 0) unplugged = 1
+        else if (unplugged) replugged = 1
+      }
+      /^LITHUS_EVENTS_FAILED$/ { unreliable = 1 }
+      END { if (covered && unplugged && !replugged && !unreliable) print "first-unplug" }
+    `;
+    try {
+      const summary = await shell(serial, [
+        "{ logcat -b events -d -v threadtime -v epoch -v usec || printf '\\nLITHUS_EVENTS_FAILED\\n'; }" +
+          ` | awk -v baseline=${baselineMs} -v reset=${resetMs} '${script}'`,
+      ]);
+      return summary.trim() === "first-unplug";
+    } catch {
+      return false;
+    }
+  }
+
   return {
     async getStatus() {
       const state = await load();
@@ -315,8 +349,10 @@ export function createBatteryMonitor({
           : changedUids || !options.appInstalled
             ? "Lithus was removed or its Android UID changed. This reading cannot include usage from the previous install. Cancel and start a new measurement."
             : undefined);
-        const statsResetAtMs = session.mayResetOnUnplug && baselineStatsStartMs !== undefined &&
-          statsStartMs !== undefined && statsStartMs > baselineStatsStartMs ? statsStartMs : session.statsResetAtMs;
+        const rebased = !invalidatedReason && session.mayResetOnUnplug && baselineStatsStartMs !== undefined &&
+          statsStartMs !== undefined && statsStartMs > baselineStatsStartMs;
+        const firstUnplug = rebased && await isFirstUnplug(serial, baselineStatsStartMs, statsStartMs);
+        const statsResetAtMs = rebased && !firstUnplug ? statsStartMs : session.statsResetAtMs;
         const continuityMissing = session.statsStartMs === undefined || session.systemStarts === undefined || !session.uids?.length
           ? "The start of this measurement could not be verified. Cancel and start a new measurement."
           : statsStartMs === undefined || starts === undefined || !options.uids.length
@@ -327,9 +363,10 @@ export function createBatteryMonitor({
           invalidatedReason, continuityMissing, baselineStatsStartMs }), serial, measuredAt: now() };
         const active = { ...session, ...(invalidatedReason ? { invalidatedReason } : {}) };
         if (!invalidatedReason && result.status !== "reset" && !continuityMissing && result.timeOnBatteryMs) {
-          if (statsResetAtMs !== undefined) {
-            active.statsResetAtMs = statsResetAtMs;
+          if (rebased) {
+            active.statsStartMs = statsStartMs;
             active.systemStarts = starts;
+            if (statsResetAtMs !== undefined) active.statsResetAtMs = statsResetAtMs;
           }
           active.mayResetOnUnplug = false;
         }
