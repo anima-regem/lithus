@@ -67,6 +67,16 @@ class OutboxTest {
     }
 
     @Test
+    fun discardsActionsFromAPreviousProcess() {
+        val queue = outbox()
+        queue.add("App", "com.example", "call", "Incoming call", 1L, 2L, "call", callId = "call-1")
+        queue.add("App", "com.example", "message", "Hello", 1L, 2L, "message", replyId = "reply-1")
+        val restored = outbox()
+        assertNull(restored.first?.replyId)
+        assertEquals(listOf("message"), restored.drain())
+    }
+
+    @Test
     fun clearsAndIgnoresCorruptStorage() {
         outbox().add("first")
         outbox().clear()

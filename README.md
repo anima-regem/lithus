@@ -130,7 +130,8 @@ is enabled. Ongoing, foreground-service, group
 summary, and Lithus notifications are excluded, except incoming calls. Updates
 that only add your own message to a conversation are also skipped. Until the Mac
 acknowledges them, up to 200 notifications are kept in app-private storage and
-resent in order; turning forwarding off or disconnecting discards them. The companion classifies notifications,
+resent in order; turning forwarding off or disconnecting discards them. A queued call is dropped once it can no
+longer be declined, including after an app restart, which also removes queued reply offers. The companion classifies notifications,
 keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
 effects, but leaves its notifications in the feed.

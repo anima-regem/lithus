@@ -72,12 +72,12 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
 
     private fun decode(stored: String?): List<Entry> = runCatching {
         val array = JSONArray(stored ?: "[]")
-        List(array.length()) { index ->
-            array.getJSONObject(index).run {
+        // Action IDs die with the process, so stored offers are unusable and stored calls are stale.
+        List(array.length(), array::getJSONObject).filterNot { it.has("callId") }.map {
+            it.run {
                 Entry(
                     getString("id"), getString("appName"), getString("packageName"), getString("title"),
                     getString("text"), getLong("timestamp"), getLong("queuedAt"), getString("source"),
-                    optString("replyId").ifEmpty { null }, optString("callId").ifEmpty { null },
                 )
             }
         }
