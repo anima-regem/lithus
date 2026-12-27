@@ -36,7 +36,7 @@ object LithusRelayClient {
     private var proofSent = false
     private var sent = 0L
     private var received = 0L
-    var commandHandler: ((RemoteCommand) -> Boolean)? = null
+    var commandHandler: ((RemoteCommand) -> CommandResult)? = null
 
     private val reconnect = Runnable { open() }
     private val expectPong = Runnable { socket?.let { fail(it) } }
@@ -102,8 +102,8 @@ object LithusRelayClient {
 
     private fun execute(message: JSONObject) {
         val command = RemoteCommand.parse(message) ?: return
-        val ok = runCatching { commandHandler?.invoke(command) == true }.getOrDefault(false)
-        sendEncrypted(JSONObject().put("type", "result").put("requestId", command.requestId).put("ok", ok))
+        val result = runCatching { commandHandler?.invoke(command) }.getOrNull() ?: CommandResult.FAILED
+        sendEncrypted(result.toMessage(command.requestId))
     }
 
     fun sendTestNotification(type: String): Boolean {

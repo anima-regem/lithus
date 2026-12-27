@@ -39,6 +39,11 @@ interface PhoneAction {
   phoneId?: string;
 }
 
+interface CommandResult {
+  ok: boolean;
+  reason?: unknown;
+}
+
 type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
 const limit = 32 * 1024;
 const replayWindow = 60_000;
@@ -137,7 +142,7 @@ export function createLithusServer({
   const feed: FeedEntry[] = [];
   const devices = new Map<WebSocket, PhoneConnection>();
   const actions = new Map<string, PhoneAction>();
-  const pending = new Map<string, { socket: WebSocket; resolve: (ok: boolean | undefined) => void }>();
+  const pending = new Map<string, { socket: WebSocket; resolve: (result: CommandResult | undefined) => void }>();
   const dashboards = new WebSocketServer({ noServer: true, maxPayload: limit });
   const phones = new WebSocketServer({ noServer: true, maxPayload: limit });
   const seenNonces = new Map<string, number>();
@@ -230,16 +235,17 @@ export function createLithusServer({
     }
     const requestId = randomUUID();
     let timer: NodeJS.Timeout | undefined;
-    const result = new Promise<boolean | undefined>((resolve) => {
+    const response = new Promise<CommandResult | undefined>((resolve) => {
       pending.set(requestId, { socket, resolve });
       timer = setTimeout(resolve, commandTimeout, undefined);
     });
     device.send({ ...message, requestId, id });
-    const ok = await result;
+    const result = await response;
     clearTimeout(timer);
     pending.delete(requestId);
-    if (ok === undefined) throw new RequestError(504, unconfirmed);
-    if (!ok) throw new RequestError(409, "The phone could not do that. Check the notification on the phone.");
+    if (result === undefined) throw new RequestError(504, unconfirmed);
+    if (result.reason === "locked") throw new RequestError(409, "Unlock your phone to reply");
+    if (!result.ok) throw new RequestError(409, "The phone could not do that. Check the notification on the phone.");
   }
 
   function updateSettings(body: unknown): void {
@@ -507,7 +513,7 @@ export function createLithusServer({
               if (action?.socket === client || (phoneId && action?.phoneId === phoneId)) closeAction(plaintext.id);
             } else if (plaintext.type === "result" && isId(plaintext.requestId) && typeof plaintext.ok === "boolean") {
               const request = pending.get(plaintext.requestId);
-              if (request?.socket === client) request.resolve(plaintext.ok);
+              if (request?.socket === client) request.resolve({ ok: plaintext.ok, reason: plaintext.reason });
             }
             else throw new Error("Unknown message type");
           } catch {

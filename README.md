@@ -58,6 +58,9 @@ or phone permissions. A sent reply means the phone handed the text to that
 app, not that it was delivered. Answering calls on the Mac is not supported,
 and macOS Notification Center alerts have no reply or decline buttons.
 
+On Android 12 and newer, a reply whose action requires authentication is
+refused while the phone is locked.
+
 Declining works for apps whose call notification uses Android's call style,
 or otherwise has a full-screen call notification with an action labelled
 **Decline** or **Reject** (English only). Lithus adds no timers, polling, or
@@ -166,7 +169,7 @@ only as encrypted WebSocket frames:
 | Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
 | Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
 | Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
-| Phone to Mac | `{"type":"result","requestId":"…","ok":true}` |
+| Phone to Mac | `{"type":"result","requestId":"…","ok":true}`, or `"ok":false` with `"reason":"locked"` when the reply action requires unlocking |
 | Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
 
 Nothing is queued for a disconnected phone. The Mac waits 10 seconds for a

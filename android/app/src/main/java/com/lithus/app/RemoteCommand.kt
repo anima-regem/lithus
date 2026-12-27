@@ -2,6 +2,15 @@ package com.lithus.app
 
 import org.json.JSONObject
 
+enum class CommandResult(private val reason: String? = null) {
+    OK,
+    FAILED,
+    LOCKED("locked");
+
+    fun toMessage(requestId: String): JSONObject =
+        JSONObject().put("type", "result").put("requestId", requestId).put("ok", this == OK).put("reason", reason)
+}
+
 /** An action requested by the Mac, read only from decrypted frames. */
 sealed interface RemoteCommand {
     val requestId: String

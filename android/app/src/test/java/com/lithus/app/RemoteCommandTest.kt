@@ -16,6 +16,15 @@ class RemoteCommandTest {
     }
 
     @Test
+    fun reportsWhyACommandFailed() {
+        val locked = CommandResult.LOCKED.toMessage("r1")
+        assertEquals(false, locked.getBoolean("ok"))
+        assertEquals("locked", locked.getString("reason"))
+        assertEquals(true, CommandResult.OK.toMessage("r1").getBoolean("ok"))
+        assertEquals(false, CommandResult.OK.toMessage("r1").has("reason"))
+    }
+
+    @Test
     fun rejectsBlankOversizedAndUnknownCommands() {
         assertNull(parse("reply", text = " "))
         assertNull(parse("reply"))

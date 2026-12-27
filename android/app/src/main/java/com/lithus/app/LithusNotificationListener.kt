@@ -1,8 +1,10 @@
 package com.lithus.app
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -10,7 +12,7 @@ class LithusNotificationListener : NotificationListenerService() {
     private val config by lazy { LithusConfig(this) }
 
     private val registry = ActionRegistry()
-    private val commands: (RemoteCommand) -> Boolean = ::perform
+    private val commands: (RemoteCommand) -> CommandResult = ::perform
 
     override fun onListenerConnected() {
         LithusRelayClient.commandHandler = commands
@@ -63,27 +65,33 @@ class LithusNotificationListener : NotificationListenerService() {
     private fun register(sbn: StatusBarNotification, identity: String, call: Boolean): ActionRegistry.Registration =
         registry.register(sbn.key, identity, call).also { it.replaced.forEach(LithusRelayClient::sendClosed) }
 
-    private fun perform(command: RemoteCommand): Boolean {
-        if (!config.enabled) return false
-        val target = registry.find(command.id) ?: return false
-        if (target.call != (command is RemoteCommand.Decline)) return false
-        val notification = getActiveNotifications(arrayOf(target.key))?.firstOrNull()?.notification ?: return false
+    private fun perform(command: RemoteCommand): CommandResult {
+        if (!config.enabled) return CommandResult.FAILED
+        val target = registry.find(command.id) ?: return CommandResult.FAILED
+        if (target.call != (command is RemoteCommand.Decline)) return CommandResult.FAILED
+        val notification = getActiveNotifications(arrayOf(target.key))?.firstOrNull()?.notification ?: return CommandResult.FAILED
         return try {
             when (command) {
                 is RemoteCommand.Decline -> {
-                    val decline = declineIntent(notification) ?: return false
+                    val decline = declineIntent(notification) ?: return CommandResult.FAILED
                     decline.send()
                 }
                 is RemoteCommand.Reply -> {
-                    if (conversationIdentity(notification) != target.identity) return false
-                    sendReply(this, replyAction(notification) ?: return false, command.text)
+                    if (conversationIdentity(notification) != target.identity) return CommandResult.FAILED
+                    val reply = replyAction(notification) ?: return CommandResult.FAILED
+                    if (requiresUnlock(reply)) return CommandResult.LOCKED
+                    sendReply(this, reply, command.text)
                 }
             }
-            true
+            CommandResult.OK
         } catch (_: PendingIntent.CanceledException) {
-            false
+            CommandResult.FAILED
         }
     }
+
+    private fun requiresUnlock(action: Notification.Action): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && action.isAuthenticationRequired &&
+            getSystemService(KeyguardManager::class.java).isDeviceLocked
 
     @Suppress("DEPRECATION")
     private fun resolveAppName(packageName: String): String = try {

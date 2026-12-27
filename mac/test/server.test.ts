@@ -464,6 +464,9 @@ test("closed, refused and unconfirmed actions are reported", async (t) => {
   const refused = reply("r1");
   send({ type: "result", requestId: (await command()).requestId, ok: false });
   assert.equal((await refused).status, 409);
+  const locked = reply("r1");
+  send({ type: "result", requestId: (await command()).requestId, ok: false, reason: "locked" });
+  assert.deepEqual(await (await locked).json(), { error: "Unlock your phone to reply" });
   assert.equal((await reply("r1")).status, 504);
 
   const closed = nextMessage(dashboard, "closed");
