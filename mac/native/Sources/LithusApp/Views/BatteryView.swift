@@ -63,7 +63,7 @@ struct BatteryView: View {
             if let session = status?.session {
                 LabeledContent("Started", value: date(session.startedAt))
                 LabeledContent("Device", value: session.serial)
-                Text("Unplug the phone and use it normally without charging it. For a representative reading, aim for a full day. Then reconnect the same phone and read the result.")
+                Text("Unplug the phone and use it normally without charging it. Aim for a full day. You can reconnect and read the result as often as you like without ending the measurement.")
                     .foregroundStyle(GlassTheme.secondaryText)
                 HStack {
                     Button("Read Result", systemImage: "battery.100percent") {
@@ -112,13 +112,20 @@ struct BatteryView: View {
     private func resultCard(_ result: BatteryMeasurementResult) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             GlassSectionHeader(title: "Latest Result")
-            if result.status == .ok, let percent = result.percentPer24Hours {
-                Text("\(percent.formatted(.number.precision(.fractionLength(2))))% / 24h")
+            if let resetAt = result.statsResetAtMs {
+                Label("Android reset its battery stats on \(date(resetAt)). The reading only covers time since that reset and leaves out earlier activity.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(GlassTheme.secondaryText)
+            }
+            if let rate = result.dailyRateLabel {
+                Text(rate)
                     .font(GlassTheme.paneTitle.monospacedDigit())
-                Label(result.meetsGoal == true ? "Within goal · ≤ 0.5% / 24h" : "Above goal · ≤ 0.5% / 24h",
-                      systemImage: result.meetsGoal == true ? "checkmark.circle" : "exclamationmark.circle")
-                    .font(GlassTheme.metadata)
-                    .modifier(GlassPill())
+                if result.statsResetAtMs == nil {
+                    Label(result.meetsGoal == true ? "Within goal · ≤ 0.5% / 24h" : "Above goal · ≤ 0.5% / 24h",
+                          systemImage: result.meetsGoal == true ? "checkmark.circle" : "exclamationmark.circle")
+                        .font(GlassTheme.metadata)
+                        .modifier(GlassPill())
+                }
                 Text("Android estimates app usage. The daily rate scales the recorded time on battery to 24 hours.")
                     .foregroundStyle(GlassTheme.secondaryText)
             } else {
@@ -132,7 +139,7 @@ struct BatteryView: View {
                 }
             }
             if let powered = result.timeOnExternalPowerMs, powered > 0 {
-                Label("Android recorded \(duration(powered)) on external power. Time plugged in is not counted in the daily estimate.",
+                Label("Android recorded \(duration(powered)) on external power. Plugged-in time is excluded from the daily rate, but plugged-in activity can still add to Android’s estimated mAh.",
                       systemImage: "powerplug")
                     .foregroundStyle(GlassTheme.secondaryText)
             }

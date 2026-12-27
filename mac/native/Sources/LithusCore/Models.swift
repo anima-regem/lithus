@@ -112,6 +112,7 @@ public struct BatteryMeasurementResult: Decodable, Equatable, Sendable {
     public let capacityMah: Double?
     public let timeOnBatteryMs: Int64?
     public let timeOnExternalPowerMs: Int64?
+    public let statsResetAtMs: Int64?
     public let uid: String?
     public let startClockTime: String?
     public let currentlyOnBattery: Bool?
@@ -120,6 +121,14 @@ public struct BatteryMeasurementResult: Decodable, Equatable, Sendable {
     public let percentPer24Hours: Double?
     public let meetsGoal: Bool?
     public let reason: String?
+
+    public var dailyRateLabel: String? {
+        guard status == .ok, let percentPer24Hours else { return nil }
+        if percentPer24Hours > 0 && percentPer24Hours < 0.01 {
+            return "< \((0.01).formatted(.number.precision(.fractionLength(2))))% / 24h"
+        }
+        return "\(percentPer24Hours.formatted(.number.precision(.fractionLength(2))))% / 24h"
+    }
 }
 
 public struct BatteryStatusResponse: Decodable, Equatable, Sendable {

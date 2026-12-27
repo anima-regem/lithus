@@ -401,7 +401,8 @@ test("battery routes are local, validate input and persist completed readings", 
         return "9,0,l,bt,0,7200000,3600000,8000000,7200000,1798376499000,0,0,4800";
       }
       assert.deepEqual(args, ["-s", serial, "shell", "dumpsys", "batterystats", "--charged", "com.lithus.app"]);
-      return "  Time on battery: 2h 0ms (90.0%) realtime, 1h 0ms (50.0%) uptime\n" +
+      return "  System starts: 0, currently on battery: false\n" +
+        "  Time on battery: 2h 0ms (90.0%) realtime, 1h 0ms (50.0%) uptime\n" +
         "  Total run time: 2h 13m 20s 0ms realtime, 2h 0ms uptime\n" +
         "  Estimated power use (mAh):\n    Capacity: 4800, Computed drain: 230\n    UID u0a173: 2\n";
     },
@@ -424,11 +425,12 @@ test("battery routes are local, validate input and persist completed readings", 
   });
   const start = await api(path + "start", "POST", { serial });
   assert.equal(start.status, 200);
-  assert.equal((await start.json()).session.serial, serial);
+  const started = (await start.json()).session;
+  assert.equal(started.serial, serial);
   const read = await api(path + "measure", "POST", {});
   assert.equal(read.status, 200);
   const { session, result } = await read.json();
-  assert.equal(session, null);
+  assert.deepEqual(session, started);
   assert.equal(result.status, "ok");
   assert.equal(result.percentPer24Hours, 0.5);
   assert.equal(result.timeOnExternalPowerMs, 800_000);

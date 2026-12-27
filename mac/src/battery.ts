@@ -18,6 +18,7 @@ type BatteryReading = {
   capacityMah?: number;
   timeOnBatteryMs?: number;
   timeOnExternalPowerMs?: number;
+  statsResetAtMs?: number;
   uid?: string;
   startClockTime?: string;
   currentlyOnBattery?: boolean;
@@ -36,6 +37,10 @@ type BatterySession = {
   deviceId?: string;
   statsStartMs?: number;
   mayResetOnUnplug?: boolean;
+  statsResetAtMs?: number;
+  systemStarts?: number;
+  uids?: number[];
+  invalidatedReason?: string;
 };
 type BatteryState = { session: BatterySession | null; lastResult: BatteryResult | null };
 
@@ -52,6 +57,11 @@ export class BatteryError extends Error {
 
 function clockTime(output: string): string | undefined {
   return /^\s*Start clock time:[ \t]+(\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})[ \t]*\r?$/m.exec(output)?.[1];
+}
+
+function systemStarts(output: string): number | undefined {
+  const count = Number(/^[ \t]*System starts:[ \t]+(\d+)\b/m.exec(output)?.[1]);
+  return Number.isSafeInteger(count) ? count : undefined;
 }
 
 function number(value: string | undefined): number | undefined {
@@ -71,7 +81,7 @@ function realtime(output: string, label: string): number | undefined {
 
 export function parseBatteryStats(output: string, {
   appInstalled, uid, uids = uid === undefined ? [] : [uid], statsStartMs, baselineStatsStartMs,
-  mayResetOnUnplug = false, minDurationMs = defaultMinimum,
+  mayResetOnUnplug = false, minDurationMs = defaultMinimum, statsResetAtMs, invalidatedReason, continuityMissing,
 }: {
   appInstalled?: boolean;
   uid?: number;
@@ -80,6 +90,9 @@ export function parseBatteryStats(output: string, {
   baselineStatsStartMs?: number;
   mayResetOnUnplug?: boolean;
   minDurationMs?: number;
+  statsResetAtMs?: number;
+  invalidatedReason?: string;
+  continuityMissing?: string;
 } = {}): BatteryStats {
   const timeOnBatteryMs = realtime(output, "Time on battery");
   const totalRuntimeMs = realtime(output, "Total run time");
@@ -125,6 +138,7 @@ export function parseBatteryStats(output: string, {
   if (appInstalled === false || (appInstalled === undefined && unknownPackage.test(output))) {
     return { ...raw, status: "missing_app", reason: "Lithus is not installed on this Android device." };
   }
+  if (invalidatedReason) return { ...raw, status: "reset", reason: invalidatedReason };
   if (timeOnBatteryMs === 0 || (baselineStatsStartMs !== undefined && statsStartMs !== undefined &&
       (statsStartMs < baselineStatsStartMs || (!mayResetOnUnplug && statsStartMs > baselineStatsStartMs)))) {
     return { ...raw, status: "reset", reason: timeOnBatteryMs === 0
@@ -134,12 +148,14 @@ export function parseBatteryStats(output: string, {
   if (timeOnBatteryMs !== undefined && timeOnBatteryMs < minDurationMs) {
     return { ...raw, status: "too_short", reason: "Keep using the phone unplugged before reading again." };
   }
+  if (continuityMissing) return { ...raw, status: "missing_data", reason: continuityMissing };
   if (timeOnBatteryMs !== undefined && capacityMah !== undefined && capacityMah > 0 &&
       estimatedMah !== undefined && estimatedMah >= 0) {
     const percentOfCapacity = (estimatedMah / capacityMah) * 100;
     const percentPer24Hours = percentOfCapacity * (dayMs / timeOnBatteryMs);
     if (Number.isFinite(percentPer24Hours)) {
-      return { ...raw, status: "ok", percentOfCapacity, percentPer24Hours, meetsGoal: percentPer24Hours <= 0.5 };
+      return { ...raw, ...(statsResetAtMs === undefined ? {} : { statsResetAtMs }),
+        status: "ok", percentOfCapacity, percentPer24Hours, meetsGoal: percentPer24Hours <= 0.5 };
     }
   }
   return { ...raw, status: "missing_data", reason: "Android did not report all the figures needed for a Lithus estimate." };
@@ -231,8 +247,12 @@ export function createBatteryMonitor({
   async function readStatsStart(serial: string): Promise<number | undefined> {
     // Read the live epoch timestamp without sending retained battery history over ADB.
     const output = await shell(serial, [
-      "set -o pipefail; dumpsys batterystats -c --charged | sed -n '/^[0-9][0-9]*,0,l,bt,/p'",
+      "{ dumpsys batterystats -c --charged || printf '\\nLITHUS_CHECKIN_FAILED\\n'; }" +
+        " | sed -n -e '/^[0-9][0-9]*,0,l,bt,/p' -e '/^LITHUS_CHECKIN_FAILED$/p'",
     ]);
+    if (/^LITHUS_CHECKIN_FAILED\r?$/m.test(output)) {
+      throw new BatteryError(503, "Android could not read the battery summary. Reconnect the phone and try again.");
+    }
     const start = Number(/^\d+,0,l,bt,(?:\d+,){5}(\d+)(?:,|\r?$)/m.exec(output)?.[1]);
     return Number.isSafeInteger(start) && start > 0 ? start : undefined;
   }
@@ -260,9 +280,10 @@ export function createBatteryMonitor({
         const reset = await shell(serial, ["dumpsys", "batterystats", "--reset"]);
         if (!/^[ \t]*Battery stats reset\.[ \t]*\r?$/m.test(reset)) throw new BatteryError(503, "Android did not confirm the battery stats reset.");
         const startedAt = now();
-        const baseline = parseBatteryStats(await readStats(serial, options.uids));
+        const output = await readStats(serial, options.uids);
+        const baseline = parseBatteryStats(output);
         const statsStartMs = await readStatsStart(serial);
-        const session = { serial, startedAt, deviceId, statsStartMs,
+        const session = { serial, startedAt, deviceId, statsStartMs, systemStarts: systemStarts(output), uids: options.uids,
           mayResetOnUnplug: baseline.currentlyOnBattery === false && baseline.timeOnBatteryMs === 0 };
         await save({ session, lastResult: null });
         return { session };
@@ -283,13 +304,35 @@ export function createBatteryMonitor({
         const options = await app(serial);
         const output = await readStats(serial, options.uids);
         const statsStartMs = options.appInstalled ? await readStatsStart(serial) : undefined;
-        const result = { ...parseBatteryStats(output, { ...options, statsStartMs, baselineStatsStartMs: session.statsStartMs,
-          mayResetOnUnplug: session.mayResetOnUnplug, minDurationMs }), serial, measuredAt: now() };
-        const active = result.status === "ok" ? null
-          : (result.status === "too_short" || result.status === "missing_data") &&
-              statsStartMs !== undefined && result.timeOnBatteryMs
-            ? { ...session, statsStartMs, mayResetOnUnplug: false }
-            : session;
+        const starts = systemStarts(output);
+        const baselineStatsStartMs = session.statsResetAtMs ?? session.statsStartMs;
+        const rebooted = starts !== undefined && session.systemStarts !== undefined &&
+          (starts > session.systemStarts || (starts !== session.systemStarts && statsStartMs === baselineStatsStartMs));
+        const changedUids = session.uids?.length && options.uids.length &&
+          (session.uids.length !== options.uids.length || session.uids.some((uid) => !options.uids.includes(uid)));
+        const invalidatedReason = session.invalidatedReason ?? (rebooted
+          ? "Android restarted during this measurement. Earlier battery use may be missing. Cancel and start a new measurement."
+          : changedUids || !options.appInstalled
+            ? "Lithus was removed or its Android UID changed. This reading cannot include usage from the previous install. Cancel and start a new measurement."
+            : undefined);
+        const statsResetAtMs = session.mayResetOnUnplug && baselineStatsStartMs !== undefined &&
+          statsStartMs !== undefined && statsStartMs > baselineStatsStartMs ? statsStartMs : session.statsResetAtMs;
+        const continuityMissing = session.statsStartMs === undefined || session.systemStarts === undefined || !session.uids?.length
+          ? "The start of this measurement could not be verified. Cancel and start a new measurement."
+          : statsStartMs === undefined || starts === undefined || !options.uids.length
+            ? "Android did not report enough information to verify that this reading covers the measurement. Try reading again."
+            : undefined;
+        const result = { ...parseBatteryStats(output, { ...options, statsStartMs,
+          mayResetOnUnplug: session.mayResetOnUnplug, minDurationMs, statsResetAtMs,
+          invalidatedReason, continuityMissing, baselineStatsStartMs }), serial, measuredAt: now() };
+        const active = { ...session, ...(invalidatedReason ? { invalidatedReason } : {}) };
+        if (!invalidatedReason && result.status !== "reset" && !continuityMissing && result.timeOnBatteryMs) {
+          if (statsResetAtMs !== undefined) {
+            active.statsResetAtMs = statsResetAtMs;
+            active.systemStarts = starts;
+          }
+          active.mayResetOnUnplug = false;
+        }
         await save({ session: active, lastResult: result });
         return { session: active, result };
       });

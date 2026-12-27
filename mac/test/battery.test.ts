@@ -158,9 +158,14 @@ test("persists start, retry, and reading across restarts without modifying pairi
   outputs.charged = report;
   const { result, session: finished } = await create().measure("192.0.2.5:37939");
   assert.equal(result.status, "ok");
-  assert.equal(finished, null);
-  assert.deepEqual(await create().cancel(), { session: null, lastResult: result });
-  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { session: null, lastResult: result });
+  assert.deepEqual(finished, session);
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "3d 0ms");
+  const later = await create().measure();
+  assert.equal(later.result.status, "ok");
+  assert.equal(later.result.timeOnBatteryMs, 3 * 86_400_000);
+  assert.deepEqual(later.session, session);
+  assert.deepEqual(await create().cancel(), { session: null, lastResult: later.result });
+  assert.deepEqual(JSON.parse(await readFile(stateFile, "utf8")), { session: null, lastResult: later.result });
   assert.equal(await readFile(configFile, "utf8"), config);
 });
 
@@ -189,7 +194,51 @@ test("accepts Android's initial reset on unplugging a charged phone", async (t) 
   await create().start(serial);
   outputs.charged = report.replace(startClockTime, "2026-12-27-13-02-00");
   outputs.checkin = outputs.checkin.replace("1798376499000", "1798376520000");
-  assert.equal((await create().measure()).result.status, "ok");
+  const initial = await create().measure();
+  assert.equal(initial.result.status, "ok");
+  assert.equal(initial.result.statsResetAtMs, 1798376520000);
+  const continued = await create().measure();
+  assert.equal(continued.result.status, "ok");
+  assert.equal(continued.result.statsResetAtMs, 1798376520000);
+  outputs.checkin = outputs.checkin.replace("1798376520000", "1798379100000");
+  const reset = await create().measure();
+  assert.equal(reset.result.status, "reset");
+  assert.ok(!("percentPer24Hours" in reset.result));
+  assert.equal(reset.result.statsResetAtMs, undefined);
+});
+
+test("warns when a charge reset hides an earlier unplugged stretch before the first read", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "0ms");
+  await create().start(serial);
+  outputs.charged = report.replace("2d 3h 4m 5s 678ms", "16m 8s 690ms");
+  outputs.checkin = outputs.checkin.replace("1798376499000", "1798379100000");
+  const { result } = await create().measure();
+  assert.equal(result.status, "ok");
+  assert.equal(result.statsResetAtMs, 1798379100000);
+  assert.equal(result.timeOnBatteryMs, 968_690);
+});
+
+test("rejects a reboot without a start-clock change and a reinstall with a different UID", async (t) => {
+  const { create, outputs } = await fixture(t);
+  await create().start(serial);
+  outputs.charged = report.replace("System starts: 0", "System starts: 1")
+    .replace("2d 3h 4m 5s 678ms", "22s 0ms");
+  const reboot = await create().measure();
+  assert.equal(reboot.result.status, "reset");
+  assert.match(reboot.result.reason!, /Android restarted/);
+  assert.ok(!("percentPer24Hours" in reboot.result));
+  await create().cancel();
+
+  outputs.charged = report;
+  await create().start(serial);
+  outputs.app = "package:com.lithus.app uid:10174";
+  const reinstall = await create().measure();
+  assert.equal(reinstall.result.status, "reset");
+  assert.match(reinstall.result.reason!, /previous install/);
+  assert.ok(!("percentPer24Hours" in reinstall.result));
+  outputs.app = "package:com.lithus.app uid:10173";
+  assert.equal((await create().measure()).result.status, "reset");
 });
 
 test("accepts a timezone shift but detects a real reset in the check-in clock", async (t) => {
@@ -227,12 +276,26 @@ test("reads the live summary after more than 4 MiB of battery history", async (t
   assert.equal((await create().measure()).result.status, "ok");
 });
 
-test("still reads the estimate if check-in output has no battery summary", async (t) => {
+test("does not show a daily rate if check-in output has no battery summary", async (t) => {
   const { create, outputs } = await fixture(t);
   await create().start(serial);
   outputs.checkinHistory = true;
   outputs.checkin = "";
-  assert.equal((await create().measure()).result.status, "ok");
+  const { result } = await create().measure();
+  assert.equal(result.status, "missing_data");
+  assert.ok(!("percentPer24Hours" in result));
+});
+
+test("asks for a fresh measurement if a saved session predates continuity checks", async (t) => {
+  const { create, stateFile } = await fixture(t);
+  const { session } = await create().start(serial);
+  await writeFile(stateFile, JSON.stringify({
+    session: { ...session, systemStarts: undefined, uids: undefined }, lastResult: null,
+  }));
+  const { result } = await create().measure();
+  assert.equal(result.status, "missing_data");
+  assert.match(result.reason!, /Cancel and start a new measurement/);
+  assert.ok(!("percentPer24Hours" in result));
 });
 
 test("keeps the measurement active if the check-in command fails", async (t) => {
@@ -317,6 +380,7 @@ test("falls back to the default package query when all-user listing is unsupport
     const controller = create();
     await controller.start(serial);
     assert.equal((await controller.measure()).result.status, "ok");
+    await controller.cancel();
   }
   assert.ok(calls.some((args) => args.slice(3).join(" ") === "pm list packages -U com.lithus.app"));
 });

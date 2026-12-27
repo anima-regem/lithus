@@ -13,6 +13,7 @@ final class BatteryMeasurementTests: XCTestCase {
             "serial":"emulator-5554","status":"ok","measuredAt":1798351299000,"minDurationMs":900000,
             "estimatedMah":1,"capacityMah":4800,"timeOnBatteryMs":3600000,"timeOnExternalPowerMs":1800000,"uid":"u0a173",
             "startClockTime":"2026-12-27-13-01-39","currentlyOnBattery":false,
+            "statsResetAtMs":1798347700000,
             "percentOfCapacity":0.0208333333333333,"percentPer24Hours":0.5,"meetsGoal":true
           }
         }
@@ -28,6 +29,7 @@ final class BatteryMeasurementTests: XCTestCase {
         XCTAssertEqual(result.uid, "u0a173")
         XCTAssertEqual(result.timeOnBatteryMs, 3_600_000)
         XCTAssertEqual(result.timeOnExternalPowerMs, 1_800_000)
+        XCTAssertEqual(result.statsResetAtMs, 1_798_347_700_000)
         XCTAssertEqual(result.estimatedMah, 1)
         XCTAssertEqual(result.capacityMah, 4800)
         XCTAssertEqual(result.currentlyOnBattery, false)
@@ -55,10 +57,24 @@ final class BatteryMeasurementTests: XCTestCase {
             XCTAssertEqual(result.status, expected)
             XCTAssertEqual(result.timeOnBatteryMs, 2000)
             XCTAssertNil(result.timeOnExternalPowerMs)
+            XCTAssertNil(result.statsResetAtMs)
             XCTAssertEqual(result.reason, "No daily estimate")
             XCTAssertNil(result.estimatedMah)
             XCTAssertNil(result.percentPer24Hours)
             XCTAssertNil(result.meetsGoal)
+            XCTAssertNil(result.dailyRateLabel)
+        }
+    }
+
+    func testDailyRateDistinguishesSmallPositiveValuesFromZero() throws {
+        for (percent, shown) in [(0.00001, 0.01), (0.0, 0.0), (0.01, 0.01)] {
+            let data = Data("""
+            {"serial":"emulator-5554","status":"ok","measuredAt":1798351299000,"minDurationMs":900000,
+            "percentPer24Hours":\(percent)}
+            """.utf8)
+            let result = try JSONDecoder().decode(BatteryMeasurementResult.self, from: data)
+            let prefix = percent > 0 && percent < 0.01 ? "< " : ""
+            XCTAssertEqual(result.dailyRateLabel, "\(prefix)\(shown.formatted(.number.precision(.fractionLength(2))))% / 24h")
         }
     }
 }
