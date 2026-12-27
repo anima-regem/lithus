@@ -1,6 +1,7 @@
 package com.lithus.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -74,6 +75,16 @@ class OutboxTest {
         val restored = outbox()
         assertNull(restored.first?.replyId)
         assertEquals(listOf("message"), restored.drain())
+    }
+
+    @Test
+    fun erasesDiscardedDetailsFromStorage() {
+        val queue = outbox()
+        queue.add("App", "com.example", "caller", "Incoming call", 1L, 2L, "call", callId = "call-1")
+        queue.add("App", "com.example", "message", "Hello", 1L, 2L, "message", replyId = "reply-1")
+        outbox()
+        listOf("caller", "call-1", "reply-1").forEach { assertFalse(it, stored.orEmpty().contains(it)) }
+        assertEquals(listOf("message"), outbox().drain())
     }
 
     @Test

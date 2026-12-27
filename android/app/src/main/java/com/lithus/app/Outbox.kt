@@ -21,6 +21,11 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
 
     private val entries = ArrayDeque(decode(stored))
 
+    init {
+        // What decoding discarded must not linger on disk.
+        if (stored != null) persist()
+    }
+
     val first: Entry? get() = entries.firstOrNull()
 
     fun add(
@@ -52,7 +57,6 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
     }
 
     fun clear() {
-        if (entries.isEmpty()) return
         entries.clear()
         persist()
     }
