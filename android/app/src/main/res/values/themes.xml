@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Lithus" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.Lithus.Dialog" parent="Theme.Material3.DayNight.Dialog" />
 </resources>

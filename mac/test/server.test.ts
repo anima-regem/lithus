@@ -128,7 +128,7 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
   assert.equal(status.pairingUri, `lithus://192.0.2.5:${port}?key=${key}&pin=${pin}`);
   assert.match(status.qrSvg, /<svg[\s\S]+<path/);
   assert.deepEqual(status.connectedDevices, []);
-  assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, mutedApps: [] });
+  assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, autoSendClipboard: true, mutedApps: [] });
   assert.deepEqual(await (await api("/api/notifications")).json(), []);
   assert.equal((await api("/unknown")).status, 404);
 });
@@ -268,7 +268,7 @@ test("quick tests populate a newest-first feed and muted apps do not alert", asy
   const settings = await (await api("/api/settings", "POST", {
     mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false,
   })).json();
-  assert.deepEqual(settings, { mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false });
+  assert.deepEqual(settings, { mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false, autoSendClipboard: true });
   const missed = await (await api("/api/test", "POST", { type: "missed_call" })).json();
   assert.equal(missed.category, "missed_call");
   assert.equal(missed.muted, true);

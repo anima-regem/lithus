@@ -49,4 +49,22 @@
     <string name="send_test_call">Send Test Missed Call</string>
     <string name="test_sent">Test sent. Check the Mac dashboard.</string>
     <string name="test_not_sent">Could not send the test. Check the connection and try again.</string>
+    <string name="share_title">Files, links and clipboard</string>
+    <string name="share_detail">Send from any app with Share, then Send to Mac. To send what you copied, tap the button or the Quick Settings tile. Anything sent from the Mac arrives while connected; grant notification access to stay connected in the background.</string>
+    <string name="share_label">Send to Mac</string>
+    <string name="send_clipboard">Send clipboard to Mac</string>
+    <string name="add_tile">Add Quick Settings Tile</string>
+    <string name="sending">Sending to Mac…</string>
+    <string name="sending_file">Sending %1$s…</string>
+    <string name="sent_to_mac">Sent to Mac</string>
+    <string name="send_failed">Could not send. Check that the Mac is reachable and try again.</string>
+    <string name="send_unreachable">The Mac is not reachable. Check that Lithus is running and both are on the same Wi-Fi.</string>
+    <string name="send_connect_first">Open Lithus and connect to your Mac first.</string>
+    <string name="nothing_to_send">Nothing to send. Copy some text or share a file first.</string>
+    <string name="text_too_long">That text is over 100,000 characters. Share it as a file instead.</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="from_mac">From your Mac</string>
+    <string name="link_from_mac">Link from Mac. Tap to open.</string>
+    <string name="file_from_mac">File from Mac. Tap to open.</string>
 </resources>

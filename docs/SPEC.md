@@ -74,6 +74,7 @@
 | `port` | `number` | `8765` | Integer `1..65535` |
 | `key` | `string` | Auto-generated (`randomBytes(32).toString("base64url")`) | 43-char unpadded base64url (32 raw bytes); regenerated and saved if missing/invalid (legacy `token` configs are migrated and must re-pair) |
 | `autoCopyOtp` | `boolean` | `true` | Auto-copies extracted OTP to macOS clipboard via `pbcopy` |
+| `autoSendClipboard` | `boolean` | `true` | Sends text copied on macOS to connected phones |
 | `soundEnabled` | `boolean` | `true` | Appends `sound name "default"` to macOS notification |
 | `mutedApps` | `string[]` | `[]` | Deduplicated list of Android `packageName`s; max 200 entries, each `1..255` chars |
 
@@ -123,8 +124,8 @@ All dashboard/admin HTTP routes and `/ws/dashboard` listen on `127.0.0.1:<dashbo
 
 ## 5. HTTP & Dashboard WebSocket API Reference
 
-- **Payload limit:** `32 KiB` (`32768` bytes) for both HTTP JSON bodies (`413` and connection close on overflow) and WebSocket frames (`maxPayload`).
-- **HTTP request timeout:** `15000ms`.
+- **Payload limit:** `32 KiB` (`32768` bytes) for HTTP JSON bodies (`413` and connection close on overflow) and dashboard WebSocket frames; `1 MiB` for device WebSocket frames. File uploads are streamed without a size limit.
+- **HTTP request timeout:** `15000ms` on the TLS LAN listener; none on the loopback listener, so large file sends can finish.
 - **Default security headers:** `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
 
 ### 5.1 HTTP Endpoints
@@ -133,10 +134,13 @@ All dashboard/admin HTTP routes and `/ws/dashboard` listen on `127.0.0.1:<dashbo
 |---|---|---|---|
 | `GET /` | Dashboard (`127.0.0.1:8766`) | — | Offline dashboard HTML with `Referrer-Policy: no-referrer` and strict CSP (`default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`). |
 | `GET /api/status` | Dashboard | — | `{ name, version, lanIp, port, dashboardPort, pairingUri, key, pin, qrSvg, connectedDevices, settings }`; refreshes the advertised LAN address and pairing QR when the address changes. |
-| `POST /api/settings` | Dashboard | Partial `{ autoCopyOtp?, soundEnabled?, mutedApps? }` | Updated `Settings` object; broadcasts `{ type: "status", payload }` to dashboards. |
+| `POST /api/settings` | Dashboard | Partial `{ autoCopyOtp?, autoSendClipboard?, soundEnabled?, mutedApps? }` | Updated `Settings` object; broadcasts `{ type: "status", payload }` to dashboards. |
 | `POST /api/key/regenerate` | Dashboard | — | Updated `Status` object; disconnects all phones with close code `4001`. |
 | `GET /api/notifications` | Dashboard | — | `FeedEntry[]` (newest first, max 200). |
 | `DELETE /api/notifications` | Dashboard | — | `[]`; clears feed and broadcasts `{ type: "cleared" }`. |
+| `POST /api/send/link` | Dashboard | `{ url }` | `{}` (`409` no phone, `502` not received). |
+| `POST /api/send/clipboard` | Dashboard | — | `{}` (same errors). |
+| `POST /api/send/file?name=` | Dashboard | Raw file bytes | `{}` (same errors). |
 | `POST /api/test` | Dashboard | `{ "type": "otp" \| "missed_call" }` | Created sample `FeedEntry`. |
 | `POST /api/notify` | TLS LAN (`0.0.0.0:8765`) | `{ ts, nonce, iv, ct }` (AES-256-GCM encrypted `IncomingNotification`) | Created `FeedEntry` (`401` on invalid/replayed/expired auth, `400` on invalid payload, `413` and connection close if > 32 KiB). |
 
@@ -147,6 +151,7 @@ All dashboard/admin HTTP routes and `/ws/dashboard` listen on `127.0.0.1:<dashbo
   - On notification ingest: `{ "type": "notification", "payload": FeedEntry }`
   - On settings/key change: `{ "type": "status", "payload": Status }`
   - On feed clear: `{ "type": "cleared" }`
+  - On an item from a phone: `{ "type": "received", "payload": { title, text } }`
 
 ## 6. Data Models
 
@@ -209,6 +214,10 @@ Notifications are classified in strict priority order:
 - **Linux (`linux`):**
   - Runs `notify-send --app-name=Lithus -- <title> <body>` with XML entity escaping (`&`, `<`, `>`). Clipboard auto-copy is not performed on Linux.
 
+## Sharing
+
+Files, links and clipboard text travel both ways inside the encrypted WebSocket frames; see the [root README](../README.md#files-links-and-clipboard) for behaviour and message types.
+
 ## 9. Security Model & Current Caveats
 
 - **Protections implemented (v0.1):**
@@ -216,7 +225,7 @@ Notifications are classified in strict priority order:
   - 256-bit pairing key + HMAC-SHA256 challenge-response authenticates Android clients without sending the key in URLs or headers.
   - AES-256-GCM application framing with per-direction monotonic sequence numbers (WebSocket) and 60s window + nonce replay protection (HTTPS).
   - Separate loopback-only dashboard listener (`127.0.0.1:8766`) with Host/Origin checks and CSP.
-  - Strict input validation, 32 KiB payload caps, `execFile` subprocess calls, `0600` permissions on `config.json` and `identity.pem`, and in-memory-only feed.
+  - Strict input validation, payload caps, `execFile` subprocess calls, `0600` permissions on `config.json` and `identity.pem`, and in-memory-only feed.
 - **Current caveats:**
   - Designed for local networks; do not expose port `8765` to the public internet.
   - Encrypted LAN traffic at `dcd1d61` has been verified on macOS using a simulated phone client (OTP and missed call notifications, clipboard copy, and refusal of unencrypted or wrongly keyed messages); real-phone testing is still pending.

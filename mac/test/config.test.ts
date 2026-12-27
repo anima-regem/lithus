@@ -16,7 +16,7 @@ test("defaults are created once and settings survive reloading the overridden di
   });
   const defaults = loadConfig();
   assert.deepEqual(defaults, {
-    port: 8765, key: defaults.key, autoCopyOtp: true, soundEnabled: true, mutedApps: [],
+    port: 8765, key: defaults.key, autoCopyOtp: true, soundEnabled: true, autoSendClipboard: true, mutedApps: [],
   });
   assert.match(defaults.key, /^[\w-]{43}$/);
   assert.equal(loadConfig().key, defaults.key);

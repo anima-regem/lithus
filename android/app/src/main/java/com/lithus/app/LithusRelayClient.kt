@@ -24,10 +24,12 @@ object LithusRelayClient {
     private const val KEEPALIVE_MS = 20_000L
     private const val PONG_TIMEOUT_MS = 10_000L
     private const val MAX_RETRY_MS = 30_000L
-    private const val MAX_PENDING_BYTES = 64 * 1024L
+    private const val MAX_PENDING_BYTES = 2 * 1024 * 1024L
     private val handler = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
     private val listeners = mutableSetOf<(ConnectionState) -> Unit>()
+    private val replies = mutableMapOf<String, (String) -> Unit>()
+    var inbox: ((JSONObject) -> Unit)? = null
     private var target: Target? = null
     private var socket: WebSocket? = null
     private var state = ConnectionState.DISCONNECTED
@@ -73,6 +75,27 @@ object LithusRelayClient {
         if (next == null) updateState(ConnectionState.DISCONNECTED) else open()
     }
 
+    /** Skips the backoff delay when the user is waiting to send something. */
+    fun retryNow() {
+        if (state != ConnectionState.RETRYING) return
+        handler.removeCallbacks(reconnect)
+        open()
+    }
+
+    fun send(message: JSONObject): Boolean {
+        val current = socket ?: return false
+        if (state != ConnectionState.CONNECTED || current.queueSize() >= MAX_PENDING_BYTES) return false
+        return sendEncrypted(message)
+    }
+
+    fun expectReplies(id: String, onReply: (String) -> Unit) {
+        replies[id] = onReply
+    }
+
+    fun forgetReplies(id: String) {
+        replies.remove(id)
+    }
+
     fun sendNotification(
         appName: String,
         packageName: String,
@@ -82,8 +105,6 @@ object LithusRelayClient {
         replyId: String? = null,
         callId: String? = null,
     ): Boolean {
-        val current = socket ?: return false
-        if (state != ConnectionState.CONNECTED || current.queueSize() >= MAX_PENDING_BYTES) return false
         val payload = JSONObject()
             .put("appName", appName.take(200))
             .put("packageName", packageName.take(255))
@@ -93,7 +114,7 @@ object LithusRelayClient {
             .put("replyId", replyId)
             .put("callId", callId)
         val message = JSONObject().put("type", "notification").put("payload", payload)
-        return sendEncrypted(message)
+        return send(message)
     }
 
     fun sendClosed(id: String) {
@@ -170,10 +191,15 @@ object LithusRelayClient {
                                 val box = LithusCrypto.Box(message.getString("iv"), message.getString("ct"))
                                 val plaintext = JSONObject(LithusCrypto.open(key, box, seq.toString()))
                                 received = seq.toLong()
-                                if (plaintext.getString("type") == "pong" && awaitingPong) {
-                                    awaitingPong = false
-                                    handler.removeCallbacks(expectPong)
-                                    handler.postDelayed(ping, KEEPALIVE_MS)
+                                when (plaintext.getString("type")) {
+                                    "pong" -> if (awaitingPong) {
+                                        awaitingPong = false
+                                        handler.removeCallbacks(expectPong)
+                                        handler.postDelayed(ping, KEEPALIVE_MS)
+                                    }
+                                    "ack", "done", "failed" ->
+                                        replies[plaintext.optString("id")]?.invoke(plaintext.getString("type"))
+                                    else -> inbox?.invoke(plaintext)
                                 }
                                 execute(plaintext)
                             }
@@ -228,6 +254,8 @@ object LithusRelayClient {
         val previous = socket
         socket = null
         previous?.cancel()
+        replies.values.toList().forEach { it("failed") }
+        replies.clear()
     }
 
     private fun updateState(next: ConnectionState) {
