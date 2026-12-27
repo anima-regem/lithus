@@ -17,14 +17,34 @@ Bluetooth companion and toggling Notification Access, a fresh SMS notification
 reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
 Mac Bluetooth pairing have not been verified.
 
+## Share with the Mac
+
+Use **Share**, then **Send to Mac** for files, links and text. To send what you
+copied, tap **Send clipboard to Mac** or its Quick Settings tile. Items from the
+Mac arrive while Lithus is connected; grant Notification Access to stay
+connected in the background. Allow notifications so links and files from the
+Mac can be shown.
+
+Sharing was checked on an Android 15 (API 35) emulator against the Mac server
+running on Linux: links, text and a file to the Mac; clipboard both ways; files
+and links to the phone; the Quick Settings tile; and holding Mac copies while
+the screen was off. It has not been run on a physical phone or against macOS.
+
+Replying to an SMS in Google Messages and declining a simulated call in Google
+Phone, including with the screen locked, were also verified only on an Android 15
+emulator. The reply and a decline were also checked after companion association and
+the Notification Access toggle, with the full SMS text reaching the relay.
+Other messaging, dialer, and calling apps are untested.
+
 ## Try pairing and forwarding
 
 1. Start the Mac companion and connect both devices to the same trusted Wi-Fi.
-2. In Lithus on Android, paste the Mac dashboard's pairing URI and tap **Use
-   Pairing URI**, or enter the Mac IP, port, pairing key, and certificate pin
-   manually. A scanner that
-   opens `lithus://` links can also load the pairing details. Lithus will not
-   connect until you tap **Connect**.
+2. In Lithus on Android, tap **Scan QR Code** in **Pair your Mac**. Allow camera
+   access when prompted, then point the camera at the pairing QR code on the Mac
+   dashboard. Lithus fills in the pairing details and connects automatically.
+   If camera access is unavailable, paste the dashboard's pairing URI and tap
+   **Use Pairing URI**, or enter the Mac IP, port, pairing key, and certificate
+   pin manually, then tap **Connect**.
 3. Once connected, tap **Send Test OTP** or **Send Test Missed Call** and confirm
    the test reaches the Mac dashboard. These tests do not require Notification
    Access.
@@ -57,8 +77,11 @@ user-approved, system-managed Bluetooth association, not the
 privileged computer profile. If Android cannot discover your Mac or the system
 association is unavailable, OTPs may still be redacted.
 
+To check replies and declines, send the phone a message and reply from the
+dashboard, then call it and click **Decline call**.
+
 Notifications posted while the Mac is unreachable are queued and delivered
-later (see [Battery](../README.md#battery)). The app skips ongoing
+later (see [Battery](../README.md#battery)). Apart from incoming calls, the app skips ongoing
 notifications, foreground-service notifications, group summaries, and
 notifications from Lithus itself. See the [root README](../README.md) for the protocol and
 local-network limitations. Android checks the Mac certificate pin before

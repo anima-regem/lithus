@@ -6,7 +6,7 @@ const notification: DisplayNotification = {
   appName: 'App "name"', packageName: "sample.app", title: "Path \\tmp",
   text: 'Code "042716"\nNext line', category: "otp", otpCode: "042716",
 };
-const settings = { autoCopyOtp: true, soundEnabled: true, mutedApps: [] };
+const settings = { autoCopyOtp: true, soundEnabled: true, autoSendClipboard: true, mutedApps: [] };
 
 test("escapes AppleScript strings and copies an OTP using stdin", async () => {
   const calls: unknown[] = [];
@@ -40,4 +40,12 @@ test("Linux falls back without throwing or logging notification contents", async
   assert.deepEqual(calls, [["notify-send", ["--app-name=Lithus", "--", 'Lithus · App "name"', 'Path \\tmp — Code "042716"\nNext line']]]);
   assert.equal(messages.length, 1);
   assert.doesNotMatch(messages[0], /042716/);
+});
+
+test("an incoming call alert says where to decline it", async () => {
+  const calls: unknown[][] = [];
+  await createNotifier({ platform: "darwin", runner: async (...args) => { calls.push(args); } })(
+    { appName: "Phone", packageName: "dialer", title: "Bob", text: "Incoming call", callId: "c1", category: "incoming_call" },
+    settings);
+  assert.match((calls[0][1] as string[])[1], /Bob — Incoming call — Decline it in the Lithus dashboard/);
 });

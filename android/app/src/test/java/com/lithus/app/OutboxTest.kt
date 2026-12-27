@@ -49,6 +49,15 @@ class OutboxTest {
     }
 
     @Test
+    fun withdrawsAnActionThatEndedBeforeDelivery() {
+        outbox().add("App", "com.example", "call", "Incoming call", 1L, 2L, "key", callId = "call-1")
+        assertEquals("call-1", outbox().first?.callId)
+        outbox().forget("call-1")
+        assertNull(outbox().first?.callId)
+        assertEquals(listOf("call"), outbox().drain())
+    }
+
+    @Test
     fun clearsAndIgnoresCorruptStorage() {
         outbox().add("first")
         outbox().clear()

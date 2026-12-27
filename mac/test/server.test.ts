@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes, X509Certificate } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get } from "node:http";
 import { Agent, request as https } from "node:https";
@@ -9,6 +9,7 @@ import os, { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
+import { createAppSharing, type AppSharingController } from "../src/appSharing.js";
 import { createLithusServer } from "../src/server.js";
 import type { Settings } from "../src/config.js";
 import { open, seal } from "../src/crypto.js";
@@ -19,15 +20,17 @@ const sample = {
   text: "Your verification code is 064321.", timestamp: 1712345678900,
 };
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, appSharing?: AppSharingController, commandTimeout?: number) {
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
   const settingsSeen: Settings[] = [];
-  const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5",
-    notifier: async (entry, settings) => { effects.push(entry); settingsSeen.push(settings); } });
+  const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5", commandTimeout,
+    notifier: async (entry, settings) => { effects.push(entry); settingsSeen.push(settings); }, appSharing });
   const { dashboardPort, port, key, pin } = await server.start();
-  t.after(server.close);
+  let closed: Promise<void> | undefined;
+  const close = () => closed ??= server.close();
+  t.after(close);
   const http = `http://127.0.0.1:${dashboardPort}`;
   const ws = `ws://127.0.0.1:${dashboardPort}`;
   const wss = `wss://127.0.0.1:${port}`;
@@ -58,7 +61,7 @@ async function fixture(t: TestContext) {
     req.once("error", reject);
     req.end(body ? JSON.stringify(body) : undefined);
   });
-  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, settingsSeen, device, lan };
+  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, settingsSeen, device, lan, close };
 }
 
 function nextFrame(socket: WebSocket, type: string): Promise<Record<string, unknown>> {
@@ -127,7 +130,7 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
   assert.equal(status.pairingUri, `lithus://192.0.2.5:${port}?key=${key}&pin=${pin}`);
   assert.match(status.qrSvg, /<svg[\s\S]+<path/);
   assert.deepEqual(status.connectedDevices, []);
-  assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, mutedApps: [] });
+  assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, autoSendClipboard: true, mutedApps: [] });
   assert.deepEqual(await (await api("/api/notifications")).json(), []);
   assert.equal((await api("/unknown")).status, 404);
 });
@@ -291,7 +294,7 @@ test("quick tests populate a newest-first feed and muted apps do not alert", asy
   const settings = await (await api("/api/settings", "POST", {
     mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false,
   })).json();
-  assert.deepEqual(settings, { mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false });
+  assert.deepEqual(settings, { mutedApps: ["lithus.test"], autoCopyOtp: false, soundEnabled: false, autoSendClipboard: true });
   const missed = await (await api("/api/test", "POST", { type: "missed_call" })).json();
   assert.equal(missed.category, "missed_call");
   assert.equal(missed.muted, true);
@@ -322,6 +325,88 @@ test("protects dashboard routes and socket against nonlocal origins and host reb
   }));
 });
 
+test("app sharing routes are local and only access ADB on demand", async (t) => {
+  const serial = "emulator-5554";
+  const calls: string[] = [];
+  const controller = createAppSharing({
+    async execFile(tool, args) {
+      calls.push([tool, ...args].join(" "));
+      if (tool === "scrcpy") throw new Error("not installed");
+      if (args[0] === "devices") return `${serial} device model:Pixel_7 transport_id:1`;
+      if (args[0] === "-s") return "com.example.app/.Main\n";
+      if (args[0] === "pair") return "Successfully paired to 192.0.2.1:37777";
+      if (args[0] === "connect") return "connected to 192.0.2.1:5555";
+      return "Android Debug Bridge";
+    },
+    spawn: () => assert.fail("scrcpy should not spawn"),
+  });
+  const { api, lan, ws } = await fixture(t, controller);
+  const socket = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(socket, "app_windows"), []);
+  const mutations = {
+    pair: { hostPort: "192.0.2.1:37777", code: "012345" },
+    connect: { hostPort: "192.0.2.1:5555" },
+    open: { serial, packageName: "com.example.app" },
+    close: { id: "unknown" },
+  };
+  for (const [verb, body] of Object.entries(mutations)) {
+    assert.equal(await lan("/api/apps/" + verb, body), 403);
+    assert.equal((await api("/api/apps/" + verb, "POST", body, { Origin: "https://elsewhere.example" })).status, 403);
+  }
+  assert.equal(await lan("/api/apps/status"), 403);
+  assert.equal(await lan("/api/apps/list?serial=" + serial), 403);
+  assert.equal((await api("/api/apps/list")).status, 400);
+  assert.equal((await api("/api/apps/pair", "POST", { ...mutations.pair, code: 12345 })).status, 400);
+  assert.equal((await api("/api/apps/connect", "POST", [])).status, 400);
+  assert.equal((await api("/api/apps/open", "POST", { serial, packageName: null })).status, 400);
+  assert.equal((await api("/api/apps/close", "POST", { id: "" })).status, 400);
+  assert.equal((await api("/api/apps/close", "POST", mutations.close)).status, 404);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await (await api("/api/apps/status")).json(), {
+    adbAvailable: true, scrcpyAvailable: false, supportsAppWindows: false,
+    devices: [{ serial, state: "device", model: "Pixel_7", transport: "1" }], windows: [],
+  });
+  assert.deepEqual(await (await api("/api/apps/list?serial=" + serial)).json(), [
+    { packageName: "com.example.app", label: "App" },
+  ]);
+  assert.deepEqual(await (await api("/api/apps/pair", "POST", mutations.pair)).json(), { message: "Phone paired." });
+  assert.deepEqual(await (await api("/api/apps/connect", "POST", mutations.connect)).json(), { message: "Phone connected." });
+  assert.equal((await api("/api/apps/open", "POST", mutations.open)).status, 503);
+});
+
+test("broadcasts live app windows, seeds new dashboards, and terminates windows on shutdown", async (t) => {
+  const signals: (string | number | undefined)[] = [];
+  const controller = createAppSharing({
+    execFile: async (tool) => tool === "scrcpy" ? "scrcpy 3.3.4" : "35",
+    spawn: () => Object.assign(new EventEmitter(), {
+      pid: 1234,
+      kill: (signal?: string | number) => { signals.push(signal); return true; },
+    }),
+  });
+  const { api, ws, close } = await fixture(t, controller);
+  const dashboard = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(dashboard, "app_windows"), []);
+
+  const opening = nextMessage(dashboard, "app_windows");
+  const response = await api("/api/apps/open", "POST", { serial: "emulator-5554", packageName: "com.example.test" });
+  assert.equal(response.status, 200);
+  const window = await response.json();
+  assert.deepEqual(await opening, [window]);
+  assert.equal(window.pid, 1234);
+
+  const secondDashboard = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(secondDashboard, "app_windows"), [window]);
+  const closing = nextMessage(dashboard, "app_windows");
+  assert.deepEqual(await (await api("/api/apps/close", "POST", { id: window.id })).json(), { closed: true });
+  assert.deepEqual(await closing, []);
+  assert.deepEqual(signals, ["SIGTERM"]);
+
+  assert.equal((await api("/api/apps/open", "POST", { serial: "emulator-5554" })).status, 200);
+  await close();
+  assert.deepEqual(signals, ["SIGTERM", "SIGTERM"]);
+  assert.deepEqual(controller.listWindows(), []);
+});
+
 test("rotating the key sends a status update and invalidates paired devices", async (t) => {
   const { api, ws, key, pin, device, lan } = await fixture(t);
   const dashboard = new WebSocket(ws + "/ws/dashboard");
@@ -340,4 +425,142 @@ test("rotating the key sends a status update and invalidates paired devices", as
   assert.equal((await closed)[0], 4001);
   assert.equal(await lan("/api/notify", packet(key)), 401);
   await authenticate(device(), updated.key);
+});
+
+const message = { ...sample, appName: "Messages", title: "Alice", text: "Are you close?" };
+
+async function pairedPhone({ ws, device, key }: Awaited<ReturnType<typeof fixture>>, deviceId = "phone-a") {
+  const dashboard = new WebSocket(ws + "/ws/dashboard");
+  await once(dashboard, "open");
+  const phone = device();
+  await authenticate(phone, key);
+  const bytes = Buffer.from(key, "base64url");
+  let seq = 0;
+  const send = (body: object) => phone.send(JSON.stringify(frame(key, ++seq, body)));
+  send({ type: "hello", deviceId });
+  const notify = async (extra: object) => {
+    const entry = nextMessage(dashboard, "notification");
+    send({ type: "notification", payload: { ...message, ...extra } });
+    return await entry as Record<string, unknown>;
+  };
+  const command = async () => {
+    const received = await nextFrame(phone, "enc");
+    return open(bytes, received.iv, received.ct, String(received.seq)) as Record<string, string>;
+  };
+  return { dashboard, phone, send, notify, command };
+}
+
+test("replies and declines reach the phone only as encrypted frames", async (t) => {
+  const context = await fixture(t);
+  const { dashboard, phone, send, notify, command } = await pairedPhone(context);
+  const frames: string[] = [];
+  phone.on("message", (raw) => frames.push(raw.toString()));
+  assert.equal((await notify({ replyId: "r1" })).replyId, "r1");
+
+  let response = context.api("/api/reply", "POST", { id: "r1", text: "Five minutes" });
+  const reply = await command();
+  assert.deepEqual(reply, { type: "reply", text: "Five minutes", requestId: reply.requestId, id: "r1" });
+  send({ type: "result", requestId: reply.requestId, ok: true });
+  assert.equal((await response).status, 200);
+
+  const call = await notify({ callId: "c1", title: "Bob", text: "Incoming call" });
+  assert.equal(call.category, "incoming_call");
+  const closed = nextMessage(dashboard, "closed");
+  response = context.api("/api/decline", "POST", { id: "c1" });
+  const decline = await command();
+  assert.deepEqual(decline, { type: "decline", requestId: decline.requestId, id: "c1" });
+  send({ type: "result", requestId: decline.requestId, ok: true });
+  assert.equal((await response).status, 200);
+  await closed;
+  assert.equal((await context.api("/api/decline", "POST", { id: "c1" })).status, 409);
+  assert.deepEqual(frames.map((raw) => JSON.parse(raw).type), ["enc", "enc"]);
+  assert.doesNotMatch(frames.join(""), /Five minutes|decline/);
+});
+
+test("closed, refused and unconfirmed actions are reported", async (t) => {
+  const context = await fixture(t, undefined, 200);
+  const { dashboard, send, notify, command } = await pairedPhone(context);
+  const reply = (id: string, text = "Hello") => context.api("/api/reply", "POST", { id, text });
+  await notify({ replyId: "r1" });
+  assert.equal((await reply("r1", " ")).status, 400);
+  assert.equal((await reply("r1", "a".repeat(1001))).status, 400);
+  assert.equal((await reply("unknown")).status, 409);
+  assert.equal((await context.api("/api/decline", "POST", { id: "r1" })).status, 409);
+
+  const refused = reply("r1");
+  send({ type: "result", requestId: (await command()).requestId, ok: false });
+  assert.equal((await refused).status, 409);
+  const locked = reply("r1");
+  send({ type: "result", requestId: (await command()).requestId, ok: false, reason: "locked" });
+  assert.deepEqual(await (await locked).json(), { error: "Unlock your phone to reply" });
+
+  await notify({ replyId: "r2" });
+  const expired = nextMessage(dashboard, "closed");
+  const gone = reply("r2");
+  send({ type: "result", requestId: (await command()).requestId, ok: false, reason: "gone" });
+  assert.equal((await gone).status, 409);
+  await expired;
+  const [latest] = await (await context.api("/api/notifications")).json();
+  assert.equal("replyId" in latest, false);
+  assert.equal((await reply("r1")).status, 504);
+
+  const closed = nextMessage(dashboard, "closed");
+  send({ type: "closed", id: "r1" });
+  await closed;
+  assert.equal((await reply("r1")).status, 409);
+  const [entry] = await (await context.api("/api/notifications")).json();
+  assert.equal("replyId" in entry, false);
+});
+
+test("a disconnect ends ringing calls and replies wait for the phone to return", async (t) => {
+  const context = await fixture(t);
+  const { dashboard, phone, notify, command } = await pairedPhone(context);
+  await notify({ replyId: "r1" });
+  await notify({ callId: "c1" });
+
+  const inFlight = context.api("/api/reply", "POST", { id: "r1", text: "Hello" });
+  await command();
+  const closed = nextMessage(dashboard, "closed");
+  phone.terminate();
+  assert.equal((await inFlight).status, 504);
+  await closed;
+  assert.equal((await context.api("/api/decline", "POST", { id: "c1" })).status, 409);
+  const offline = await context.api("/api/reply", "POST", { id: "r1", text: "Hello" });
+  assert.deepEqual(await offline.json(), { error: "The phone is not connected" });
+
+  const again = await pairedPhone(context);
+  const response = context.api("/api/reply", "POST", { id: "r1", text: "Back" });
+  const resent = await again.command();
+  assert.equal(resent.text, "Back");
+  again.send({ type: "result", requestId: resent.requestId, ok: true });
+  assert.equal((await response).status, 200);
+});
+
+test("another phone with the same name never receives a reply", async (t) => {
+  const context = await fixture(t);
+  const first = await pairedPhone(context, "phone-a");
+  await first.notify({ replyId: "r1" });
+  const other = await pairedPhone(context, "phone-b");
+  const received: string[] = [];
+  other.phone.on("message", (raw) => received.push(raw.toString()));
+  first.phone.close();
+  await once(first.phone, "close");
+
+  const response = await context.api("/api/reply", "POST", { id: "r1", text: "Private" });
+  assert.deepEqual(await response.json(), { error: "The phone is not connected" });
+  other.send({ type: "closed", id: "r1" });
+  await other.notify({});
+  assert.deepEqual(received, []);
+  const entries = await (await context.api("/api/notifications")).json();
+  assert.equal(entries[1].replyId, "r1");
+});
+
+test("the LAN listener and HTTPS ingestion cannot create or use actions", async (t) => {
+  const { api, lan, key } = await fixture(t);
+  assert.equal(await lan("/api/reply", { id: "r1", text: "Hello" }), 403);
+  assert.equal(await lan("/api/decline", { id: "c1" }), 403);
+  assert.equal(await lan("/api/notify", packet(key, Date.now(), { ...message, replyId: "r1" })), 200);
+  assert.equal((await api("/api/reply", "POST", { id: "r1", text: "Hello" })).status, 409);
+  const [entry] = await (await api("/api/notifications")).json();
+  assert.equal("replyId" in entry, false);
 });

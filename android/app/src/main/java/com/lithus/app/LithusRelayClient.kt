@@ -2,8 +2,10 @@ package com.lithus.app
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -13,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.MainThread
+import androidx.core.content.ContextCompat
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,15 +34,18 @@ enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RETRYING, REJE
 
 @MainThread
 object LithusRelayClient {
-    private data class Target(val pairing: PairingInfo, val deviceName: String)
+    private data class Target(val pairing: PairingInfo, val deviceName: String, val deviceId: String)
 
     private const val REPLY_TIMEOUT_MS = 10_000L
     private const val MIN_ALARM_MS = 60_000L
     private const val MAX_RETRY_MS = 15 * 60_000L
     private const val WAKE_LOCK_MS = 20_000L
+    private const val MAX_PENDING_BYTES = 2 * 1024 * 1024L
     private val handler = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).connectTimeout(5, TimeUnit.SECONDS).build()
     private val listeners = mutableSetOf<(ConnectionState) -> Unit>()
+    private val replies = mutableMapOf<String, (String) -> Unit>()
+    var inbox: ((JSONObject) -> Unit)? = null
     private var target: Target? = null
     private var socket: WebSocket? = null
     private var state = ConnectionState.DISCONNECTED
@@ -50,8 +56,10 @@ object LithusRelayClient {
     private var proofSent = false
     private var sent = 0L
     private var received = 0L
+    var commandHandler: ((RemoteCommand) -> CommandResult)? = null
 
     private var appContext: Context? = null
+    private var verified: (() -> Unit)? = null
     private var outbox: Outbox? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -73,6 +81,11 @@ object LithusRelayClient {
         }
     }
 
+    // The phone is awake anyway, so this is when a connection that died during sleep is replaced.
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = probe()
+    }
+
     fun addListener(listener: (ConnectionState) -> Unit) {
         listeners.add(listener)
         listener(state)
@@ -85,7 +98,7 @@ object LithusRelayClient {
     fun refresh(context: Context, config: LithusConfig) {
         attach(context.applicationContext)
         val pairing = config.pairing
-        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName) else null
+        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName, config.deviceId) else null
         if (next == null) clearPending()
         if (next == target) return
         target = next
@@ -125,19 +138,48 @@ object LithusRelayClient {
         cancelAlarm()
     }
 
+    /** Runs [action] once the Mac has answered, so nothing large goes into a dead connection. */
+    fun whenVerified(action: () -> Unit) {
+        verified = action
+        probe()
+    }
+
+    private fun runVerified() {
+        val action = verified ?: return
+        verified = null
+        action()
+    }
+
+    fun send(message: JSONObject): Boolean {
+        val current = socket ?: return false
+        if (state != ConnectionState.CONNECTED || current.queueSize() >= MAX_PENDING_BYTES) return false
+        return sendEncrypted(message)
+    }
+
+    fun expectReplies(id: String, onReply: (String) -> Unit) {
+        replies[id] = onReply
+    }
+
+    fun forgetReplies(id: String) {
+        replies.remove(id)
+    }
+
     /** [source] identifies the posted notification, so only its reposts are collapsed. */
     fun sendNotification(
         appName: String, packageName: String, title: String, text: String, timestamp: Long, source: String,
+        replyId: String? = null, callId: String? = null,
     ) {
         val queue = outbox ?: return
         queue.add(
             appName.take(200), packageName.take(255), title.take(256), text.take(1500), timestamp,
-            System.currentTimeMillis(), source,
+            System.currentTimeMillis(), source, replyId, callId,
         )
         holdWakeLock()
+        // A ringing call cannot wait for the next retry.
+        val due = callId != null || SystemClock.elapsedRealtime() - lastAttempt >= MIN_ALARM_MS
         when {
             state == ConnectionState.CONNECTED -> flush()
-            state == ConnectionState.RETRYING && SystemClock.elapsedRealtime() - lastAttempt >= MIN_ALARM_MS -> retryNow()
+            state == ConnectionState.RETRYING && due -> retryNow()
             state == ConnectionState.RETRYING -> {
                 scheduleAlarm()
                 releaseWakeLock()
@@ -145,6 +187,17 @@ object LithusRelayClient {
             state == ConnectionState.CONNECTING -> Unit
             else -> releaseWakeLock()
         }
+    }
+
+    fun sendClosed(id: String) {
+        outbox?.forget(id)
+        sendEncrypted(JSONObject().put("type", "closed").put("id", id))
+    }
+
+    private fun execute(message: JSONObject) {
+        val command = RemoteCommand.parse(message) ?: return
+        val result = runCatching { commandHandler?.invoke(command) }.getOrNull() ?: CommandResult.FAILED
+        sendEncrypted(result.toMessage(command.requestId))
     }
 
     fun sendTestNotification(type: String): Boolean {
@@ -173,6 +226,9 @@ object LithusRelayClient {
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
             networkCallback,
         )
+        ContextCompat.registerReceiver(
+            context, screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     private fun flush() {
@@ -189,6 +245,8 @@ object LithusRelayClient {
             .put("title", entry.title)
             .put("text", entry.text)
             .put("timestamp", entry.timestamp)
+            .put("replyId", entry.replyId)
+            .put("callId", entry.callId)
         val message = JSONObject().put("type", "notification").put("id", entry.id)
             .put("ageMs", (System.currentTimeMillis() - entry.queuedAt).coerceAtLeast(0))
             .put("payload", payload)
@@ -200,19 +258,29 @@ object LithusRelayClient {
     }
 
     private fun receive(message: JSONObject) {
-        when (message.getString("type")) {
-            "pong" -> {
+        val type = message.getString("type")
+        val id = message.optString("id")
+        when {
+            type == "pong" -> {
                 if (!awaitingPong) return
                 awaitingPong = false
+                runVerified()
             }
             // An "error" reply means the Mac will never accept this entry, so it is dropped too.
-            "ack", "error" -> {
-                val id = inFlight ?: return
-                if (message.optString("id") != id) return
+            (type == "ack" || type == "error") && id == inFlight -> {
                 outbox?.remove(id)
                 inFlight = null
+                runVerified()
             }
-            else -> return
+            type == "ack" || type == "done" || type == "failed" -> {
+                replies[id]?.invoke(type)
+                return
+            }
+            else -> {
+                inbox?.invoke(message)
+                execute(message)
+                return
+            }
         }
         if (inFlight == null) {
             handler.removeCallbacks(expectReply)
@@ -221,7 +289,7 @@ object LithusRelayClient {
     }
 
     private fun open() {
-        val (pairing, name) = target ?: return
+        val (pairing, name, deviceId) = target ?: return
         lastAttempt = SystemClock.elapsedRealtime()
         if (outbox?.first != null) holdWakeLock()
         val trust = PinnedMacTrust(pairing.pin)
@@ -267,6 +335,7 @@ object LithusRelayClient {
                                 handler.removeCallbacks(expectAuth)
                                 retryDelay = 1000L
                                 updateState(ConnectionState.CONNECTED)
+                                sendEncrypted(JSONObject().put("type", "hello").put("deviceId", deviceId))
                                 flush()
                             }
                             "enc" -> {
@@ -338,6 +407,8 @@ object LithusRelayClient {
         val previous = socket
         socket = null
         previous?.cancel()
+        replies.values.toList().forEach { it("failed") }
+        replies.clear()
     }
 
     private fun alarmIntent(context: Context) = PendingIntent.getBroadcast(

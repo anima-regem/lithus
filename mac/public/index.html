@@ -41,12 +41,22 @@
     .actions { margin-top: .85rem; }
     .setting { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .65rem 0; }
     .setting + .setting { border-top: 1px solid var(--line); }
+    .reply { display: flex; gap: .5rem; margin-top: .5rem; }
+    .reply input { flex: 1; min-width: 0; width: auto; height: auto; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: .55rem; padding: .35rem .55rem; }
     input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+    input[type="url"], input[type="file"] { flex: 1; min-width: 0; width: auto; height: auto; font: inherit; font-size: .85rem; color: var(--ink); }
+    input[type="url"] { background: var(--card); border: 1px solid var(--line); border-radius: .55rem; padding: .35rem .55rem; }
     .feed { list-style: none; padding: 0; margin: .8rem 0 0; }
     .feed li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
     .feed li:last-child { padding-bottom: 0; }
     .meta { justify-content: space-between; font-size: .83rem; color: var(--muted); margin-bottom: .2rem; }
     .notice-actions { margin-top: .5rem; }
+    .app-controls { display: grid; gap: .5rem; margin-top: .85rem; }
+    .app-controls input, .app-controls select { width: 100%; height: auto; padding: .35rem; font: inherit; }
+    details.app-controls summary { cursor: pointer; }
+    details.app-controls[open] summary { margin-bottom: .5rem; }
+    .app-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .app-row button { flex-shrink: 0; }
     .otp { color: var(--accent); letter-spacing: .045em; }
     .missed { color: var(--amber); }
     #feedback { font-size: .85rem; min-height: 1.4em; margin-top: .75rem; }
@@ -73,7 +83,7 @@
         <section>
           <h2>Pair your phone</h2>
           <p><span class="badge">Encrypted LAN (AES-256-GCM)</span></p>
-          <p>Open the QR code with an Android scanner that supports pairing links, or paste the URI or enter the details in Lithus.</p>
+          <p>In the Lithus Android app, tap <strong>Scan QR Code</strong> and point your phone at this code to connect. You can also paste the URI or enter the details manually.</p>
           <div id="qr" class="qr" role="img" aria-label="Lithus pairing QR code"></div>
           <dl>
             <dt>Pairing URI</dt><dd><code id="pairingUri">—</code></dd><dd><button type="button" data-copy="pairingUri" aria-label="Copy pairing URI">Copy</button></dd>
@@ -86,13 +96,55 @@
           <small>Changing the key disconnects paired phones.</small>
         </section>
         <section>
+          <h2>App windows</h2>
+          <p>On your Mac, install <code>brew install scrcpy android-platform-tools</code>. On Android, enable Developer Options once, then turn on USB or Wireless debugging and authorize your Mac.</p>
+          <p>Lithus adds no background app-sharing work when no window is open. It checks the phone only when you ask.</p>
+          <div class="actions">
+            <button type="button" id="checkApps">Check phone</button>
+          </div>
+          <p id="appStatus" role="status">Phone not checked yet.</p>
+          <ul id="adbDevices" class="feed"></ul>
+          <details class="app-controls">
+            <summary>Wireless debugging setup</summary>
+            <p>Use the separate pairing and connection addresses shown on your phone. Pair once, then connect on the same trusted Wi-Fi network.</p>
+            <div class="app-controls">
+              <label>Pairing address <input id="adbPairAddress" placeholder="192.168.1.20:37123" autocomplete="off"></label>
+              <label>Pairing code <input id="adbPairCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+              <div><button type="button" id="adbPair">Pair</button></div>
+              <label>Connection address <input id="adbConnectAddress" placeholder="192.168.1.20:39555" autocomplete="off"></label>
+              <div><button type="button" id="adbConnect">Connect</button></div>
+            </div>
+          </details>
+          <div class="app-controls">
+            <label>Phone for app windows <select id="appPhone" disabled><option value="">No phone connected</option></select></label>
+            <div><button type="button" id="mirrorPhone" disabled>Mirror phone screen</button></div>
+            <label>Search apps <input id="appSearch" type="search" disabled></label>
+          </div>
+          <ul id="androidApps" class="feed"></ul>
+          <h3>Open windows</h3>
+          <ul id="appWindows" class="feed"><li>No open windows.</li></ul>
+        </section>
+        <section>
           <h2>Settings</h2>
           <label class="setting">Auto-copy OTP to clipboard <input id="autoCopyOtp" type="checkbox" disabled></label>
           <label class="setting">Notification sound <input id="soundEnabled" type="checkbox" disabled></label>
+          <label class="setting">Send what I copy to the phone <input id="autoSendClipboard" type="checkbox" disabled></label>
           <div id="mutedApps" class="actions"></div>
         </section>
       </div>
       <div class="stack">
+        <section>
+          <h2>Send to phone</h2>
+          <p>Links, files and the clipboard go over the same encrypted connection. Files from the phone land in Downloads.</p>
+          <form id="sendLink" class="actions">
+            <input id="link" type="url" required placeholder="https://" aria-label="Link to send">
+            <button type="submit">Send Link</button>
+          </form>
+          <div class="actions">
+            <input id="files" type="file" multiple aria-label="Files to send">
+            <button type="button" id="sendClipboard">Send Clipboard</button>
+          </div>
+        </section>
         <section>
           <h2>Quick test</h2>
           <p>Try a desktop alert and see it in the feed without pairing a phone.</p>
@@ -131,6 +183,12 @@
     let feedRevision = 0;
     let statusRevision = 0;
     let saving = false;
+    const drafts = new Map();
+    const sending = new Set();
+    let appStatus = null;
+    let appList = [];
+    let appListRevision = 0;
+    let windowRevision = 0;
     const filterButtons = [...document.querySelectorAll('[data-filter]')];
     const feedback = (message, error = false) => {
       byId('feedback').textContent = message;
@@ -164,9 +222,91 @@
       byId('phones').textContent = devices.length + (devices.length === 1 ? ' phone' : ' phones');
       byId('phones').title = devices.map((device) => device.name).join(', ');
     }
+    function renderWindows(windows) {
+      const rows = windows.map(({ id, appName, serial }) => {
+        const row = create('li', '', 'app-row');
+        row.append(create('span', appName + ' · ' + serial),
+          button('Close', () => request('/api/apps/close', 'POST', { id })));
+        return row;
+      });
+      byId('appWindows').replaceChildren(...(rows.length ? rows : [create('li', 'No open windows.')]));
+    }
+    async function openApp(packageName, appName) {
+      const serial = byId('appPhone').value;
+      await request('/api/apps/open', 'POST', { serial, packageName, appName });
+      feedback('Opening ' + (appName || 'phone screen') + '…');
+    }
+    function renderApps() {
+      const search = byId('appSearch').value.trim().toLowerCase();
+      const rows = appList.flatMap(({ label, packageName }) => {
+        if (![label, packageName].some((value) => value.toLowerCase().includes(search))) return [];
+        const row = create('li', '', 'app-row');
+        const name = create('span', label);
+        name.title = packageName;
+        row.append(name, button('Open in window', () => openApp(packageName, label)));
+        return [row];
+      });
+      byId('androidApps').replaceChildren(...(rows.length ? rows : [create('li', 'No matching apps.')]));
+    }
+    async function loadApps() {
+      const serial = byId('appPhone').value;
+      const revision = ++appListRevision;
+      byId('mirrorPhone').disabled = !serial || !appStatus.scrcpyAvailable;
+      byId('appSearch').disabled = true;
+      appList = [];
+      byId('androidApps').replaceChildren();
+      renderFeed();
+      if (!serial || !appStatus.supportsAppWindows) return;
+      byId('androidApps').append(create('li', 'Loading apps…'));
+      try {
+        const apps = await request('/api/apps/list?serial=' + encodeURIComponent(serial));
+        if (revision !== appListRevision) return;
+        appList = apps;
+        byId('appSearch').disabled = !appList.length;
+        renderApps();
+      } catch (error) {
+        if (revision !== appListRevision) return;
+        byId('androidApps').replaceChildren(create('li', error.message));
+      }
+    }
+    async function checkPhone() {
+      const control = byId('checkApps');
+      if (control.disabled) return;
+      control.disabled = true;
+      const revision = windowRevision;
+      byId('appStatus').textContent = 'Checking phone…';
+      try {
+        appStatus = await request('/api/apps/status');
+        const { adbAvailable, scrcpyAvailable, scrcpyVersion, supportsAppWindows, devices, windows } = appStatus;
+        const scrcpy = scrcpyAvailable ? 'scrcpy ' + (scrcpyVersion || 'version unknown') : 'scrcpy not found';
+        byId('appStatus').textContent = [
+          adbAvailable ? 'ADB available' : 'ADB not found', scrcpy,
+          supportsAppWindows ? 'App windows supported' : 'App windows require scrcpy 3.0+',
+        ].join(' · ');
+        if (revision === windowRevision) renderWindows(windows);
+        byId('adbDevices').replaceChildren(...(devices.length ? devices.map(({ model, serial, state }) =>
+          create('li', (model ? model.replaceAll('_', ' ') + ' · ' : '') + serial + ' · ' +
+            (state === 'device' ? 'authorized' : state))) : [create('li', 'No ADB devices found.')]));
+        const picker = byId('appPhone');
+        const previous = picker.value;
+        const options = devices.filter(({ state }) => state === 'device').map(({ serial, model }) => {
+          const option = create('option', (model ? model.replaceAll('_', ' ') + ' · ' : '') + serial);
+          option.value = serial;
+          return option;
+        });
+        picker.disabled = !options.length;
+        picker.replaceChildren(...(options.length ? options : [new Option('No phone connected', '')]));
+        picker.value = options.some(({ value }) => value === previous) ? previous : options[0]?.value || '';
+        await loadApps();
+      } catch (error) {
+        byId('appStatus').textContent = error.message;
+      } finally {
+        control.disabled = false;
+      }
+    }
     function setSettings(value) {
       settings = value;
-      for (const key of ['autoCopyOtp', 'soundEnabled']) {
+      for (const key of ['autoCopyOtp', 'soundEnabled', 'autoSendClipboard']) {
         byId(key).checked = value[key];
         byId(key).disabled = saving;
       }
@@ -190,10 +330,59 @@
         setSettings(settings);
       }
     }
+    async function act(id, path, body, done) {
+      if (sending.has(id)) return;
+      sending.add(id);
+      renderFeed();
+      try {
+        await request(path, 'POST', { id, ...body });
+        if (body.text !== undefined) drafts.delete(id);
+        feedback(done);
+      } catch (error) {
+        feedback(error.message, true);
+      } finally {
+        sending.delete(id);
+        renderFeed();
+      }
+    }
+    function replyBox(id, appName) {
+      const box = create('div', '', 'reply');
+      const input = create('input');
+      const send = () => {
+        const text = drafts.get(id) || '';
+        if (text.trim()) return act(id, '/api/reply', { text }, 'Reply handed to ' + appName + ' on your phone.');
+      };
+      input.type = 'text';
+      input.maxLength = 1000;
+      input.placeholder = 'Reply';
+      input.value = drafts.get(id) || '';
+      input.readOnly = sending.has(id);
+      input.dataset.reply = id;
+      input.setAttribute('aria-label', 'Reply via ' + appName);
+      input.addEventListener('input', () => drafts.set(id, input.value));
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) run(send)();
+      });
+      const control = button('Send', send);
+      control.disabled = sending.has(id);
+      box.append(input, control);
+      return box;
+    }
+    function closeAction(id) {
+      drafts.delete(id);
+      for (const entry of entries) {
+        if (entry.replyId === id) delete entry.replyId;
+        if (entry.callId === id) delete entry.callId;
+      }
+      renderFeed();
+    }
     function renderFeed() {
       const visible = entries.filter((entry) => filter === 'all' || entry.category === filter ||
         (filter === 'other' && entry.category === 'message'));
       byId('clear').disabled = entries.length === 0;
+      const focused = document.activeElement?.dataset.reply;
+      const selection = focused && [document.activeElement.selectionStart, document.activeElement.selectionEnd];
+      const offered = new Set();
       const items = visible.map((entry) => {
         const li = create('li');
         const meta = create('div', '', 'meta');
@@ -218,11 +407,31 @@
               [...settings.mutedApps, entry.packageName],
           })));
         }
+        if (entry.callId && !offered.has(entry.callId)) {
+          offered.add(entry.callId);
+          const decline = button('Decline call', () => act(entry.callId, '/api/decline', {}, 'Call declined on your phone.'));
+          decline.disabled = sending.has(entry.callId);
+          actions.prepend(create('span', 'Incoming call', 'badge missed'), decline);
+        }
+        if (byId('appPhone').value && /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(entry.packageName)) {
+          const open = button('Open app', () => openApp(entry.packageName, entry.appName));
+          open.disabled = !appStatus?.supportsAppWindows;
+          actions.append(open);
+        }
         li.append(actions);
+        if (entry.replyId && !offered.has(entry.replyId)) {
+          offered.add(entry.replyId);
+          li.append(replyBox(entry.replyId, entry.appName));
+        }
         return li;
       });
       if (!items.length) items.push(create('li', entries.length ? 'No notifications match this filter.' : 'No notifications yet. Pair your phone or send a quick test.'));
       byId('feed').replaceChildren(...items);
+      if (focused) {
+        const input = byId('feed').querySelector('[data-reply="' + CSS.escape(focused) + '"]');
+        input?.focus();
+        input?.setSelectionRange(...selection);
+      }
     }
     function setConnection(live) {
       byId('connection').dataset.live = String(live);
@@ -234,7 +443,7 @@
       socket.addEventListener('open', run(async () => {
         setConnection(true);
         const statusAtOpen = statusRevision;
-        const pending = loading = { additions: [], cleared: false };
+        const pending = loading = { additions: [], closed: [], cleared: false };
         try {
           const [status, notifications] = await Promise.all([request('/api/status'), request('/api/notifications')]);
           if (socket.readyState !== WebSocket.OPEN) return;
@@ -242,12 +451,13 @@
           if (!pending.cleared) {
             const received = new Set(pending.additions.map((entry) => entry.id));
             entries = [...pending.additions, ...notifications.filter((entry) => !received.has(entry.id))].slice(0, 200);
+            pending.closed.forEach(closeAction);
             renderFeed();
           }
         } finally { loading = null; }
       }));
       socket.addEventListener('message', ({ data }) => {
-        const { type, payload } = JSON.parse(data);
+        const { type, payload, id } = JSON.parse(data);
         if (type === 'notification') {
           feedRevision++;
           if (loading) loading.additions.unshift(payload);
@@ -256,10 +466,19 @@
         } else if (type === 'cleared') {
           feedRevision++;
           if (loading) loading.cleared = true;
+          drafts.clear();
           entries = [];
           renderFeed();
+        } else if (type === 'closed') {
+          if (loading) loading.closed.push(id);
+          closeAction(id);
         } else if (type === 'devices') {
           showDevices(payload);
+        } else if (type === 'received') {
+          feedback(payload.title + ': ' + payload.text);
+        } else if (type === 'app_windows') {
+          windowRevision++;
+          renderWindows(payload);
         } else if (type === 'status') {
           statusRevision++;
           showStatus(payload);
@@ -281,8 +500,53 @@
       await request('/api/test', 'POST', { type: control.dataset.test });
       feedback('Test notification sent.');
     })));
-    for (const key of ['autoCopyOtp', 'soundEnabled']) byId(key).addEventListener('change', run(() =>
+    for (const key of ['autoCopyOtp', 'soundEnabled', 'autoSendClipboard']) byId(key).addEventListener('change', run(() =>
       saveSettings({ [key]: byId(key).checked })));
+    byId('sendLink').addEventListener('submit', (event) => {
+      event.preventDefault();
+      run(async () => {
+        await request('/api/send/link', 'POST', { url: byId('link').value });
+        byId('link').value = '';
+        feedback('Link sent to the phone.');
+      })();
+    });
+    byId('sendClipboard').addEventListener('click', run(async () => {
+      await request('/api/send/clipboard', 'POST');
+      feedback('Clipboard sent to the phone.');
+    }));
+    byId('files').addEventListener('change', run(async () => {
+      const input = byId('files');
+      const files = [...input.files];
+      input.disabled = true;
+      try {
+        for (const file of files) {
+          feedback('Sending ' + file.name + '…');
+          const response = await fetch('/api/send/file?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Lithus request failed.');
+          feedback(file.name + ' sent to the phone.');
+        }
+      } finally {
+        input.value = '';
+        input.disabled = false;
+      }
+    }));
+    byId('checkApps').addEventListener('click', run(checkPhone));
+    byId('appPhone').addEventListener('change', run(loadApps));
+    byId('appSearch').addEventListener('input', renderApps);
+    byId('mirrorPhone').addEventListener('click', run(() => openApp()));
+    byId('adbPair').addEventListener('click', run(async () => {
+      const { message } = await request('/api/apps/pair', 'POST', {
+        hostPort: byId('adbPairAddress').value.trim(), code: byId('adbPairCode').value,
+      });
+      byId('adbPairCode').value = '';
+      feedback(message);
+    }));
+    byId('adbConnect').addEventListener('click', run(async () => {
+      const { message } = await request('/api/apps/connect', 'POST', { hostPort: byId('adbConnectAddress').value.trim() });
+      feedback(message);
+      await checkPhone();
+    }));
     byId('regenerate').addEventListener('click', run(async () => {
       if (!confirm('Regenerate the key and disconnect paired phones?')) return;
       showStatus(await request('/api/key/regenerate', 'POST'));
@@ -291,6 +555,7 @@
     byId('clear').addEventListener('click', run(async () => {
       const previousRevision = feedRevision;
       await request('/api/notifications', 'DELETE');
+      drafts.clear();
       if (previousRevision === feedRevision) {
         entries = [];
         renderFeed();
