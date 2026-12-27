@@ -375,6 +375,13 @@ function showTransfer(type,target) {
   };
   showDemo(`Send ${type} to ${target}`,`<p class="minor">Preview only. Nothing leaves this page.</p><form id="transfer-form" class="dialog-body" data-type="${type}">${fields[type]}<button class="btn primary">Preview send</button></form><p class="minor micro" id="dialog-feedback" role="status"></p>`);
 }
+function isWebLink(value) {
+  try {
+    return ['http:','https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
 document.addEventListener('click', async event => {
   const button=event.target.closest('button');
   if (!button) return;
@@ -396,7 +403,7 @@ document.addEventListener('submit',event=>{
   if (event.target.id==='transfer-form') {
     event.preventDefault();
     const link=event.target.dataset.type==='link' && event.target.querySelector('input').value;
-    const invalid=link && !['http:','https:'].includes(URL.parse(link)?.protocol);
+    const invalid=event.target.dataset.type==='link' && !isWebLink(link);
     document.querySelector('#dialog-feedback').textContent=invalid ? 'Use an http or https link.' : 'Transfer preview complete. Nothing was sent.';
     return;
   }
