@@ -1,206 +1,192 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lithus — Obsidian &amp; Signal</title>
+<title>Lithus design reference</title>
 <style>
 :root {
-  color-scheme: dark;
-  --canvas:#0F1117;--secondary:#161922;--card:#1C202B;--line:rgba(255,255,255,.08);
-  --ink:#F8FAFC;--sub:#94A3B8;--muted:#64748B;--accent:#6366F1;--signal:#38BDF8;
-  --green:#10B981;--rose:#F43F5E;--amber:#F59E0B;
-  --board:#090C13;--stage:#101522;--strong:#A5B4FC;--action:#4F46E5;--edge:#303849;
-  --radius:14px;--mono:"SFMono-Regular","JetBrains Mono",Consolas,monospace;
-}
-[data-theme=light] {
   color-scheme: light;
-  --canvas:#F6F7F9;--secondary:#ECEEF2;--card:#FFFFFF;--line:rgba(15,23,42,.08);
-  --ink:#0F172A;--sub:#475569;--muted:#94A3B8;--accent:#4F46E5;--signal:#0EA5E9;
-  --green:#059669;--rose:#E11D48;--amber:#D97706;
-  --board:#F9FAFC;--stage:#EAF0FA;--strong:#4338CA;--action:#4F46E5;--edge:#C4CDDE;
+  --canvas:#F4F1EA;--card:#FAF8F4;--secondary:#EAE5DB;--line:#DDD7CC;
+  --ink:#1A1917;--sub:#5C5850;--muted:#8E887D;--accent:#D94E2A;--green:#2D7A4F;--rose:#B83227;
+  --edge:#C5BDB0;--action:#AB3C23;--on-action:#FFF9F5;--hardware:#35312B;
+  --mono:"SFMono-Regular","JetBrains Mono",Consolas,monospace;
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --canvas:#181715;--card:#211F1C;--secondary:#141311;--line:#312E29;
+  --ink:#F2EFE9;--sub:#A39D93;--muted:#706B62;--accent:#E86340;--green:#4AA370;--rose:#E05247;
+  --edge:#504940;--action:#E86340;--on-action:#1A1917;--hardware:#0F0E0D;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--board);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.42 "Helvetica Neue",Arial,sans-serif}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--signal);outline-offset:3px}
-button:disabled{cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 .icon{width:17px;height:17px;flex:none;vertical-align:middle}
-.logo{width:34px;height:34px;flex:none;vertical-align:middle}
-.word{font-size:21px;font-weight:750;letter-spacing:-.9px}
-.row{display:flex;align-items:center;gap:9px}
+.logo{width:30px;height:30px;flex:none;vertical-align:middle}
+.word{font-size:23px;font-weight:700;letter-spacing:-.055em}
+.row{display:flex;align-items:center;gap:8px}
 .between{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .minor{color:var(--sub)}
-.micro{font-size:11px}
+.micro{font-size:12px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.label{font:700 10px/1.4 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--sub)}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 16%,transparent);flex:none}
-.pill,.btn,.tab,.navitem{border:1px solid var(--line);border-radius:9px;background:var(--secondary);white-space:nowrap}
-.pill,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 10px;font-size:11px;font-weight:650}
-.pill{border-radius:999px}
+.label{font-size:12px;font-weight:700;color:var(--sub)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.pill,.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;font-size:12px}
+.pill{color:var(--sub)}
+.pill .icon{color:var(--green)}
+.btn{padding:5px 9px;background:var(--card);border:1px solid var(--edge);border-radius:5px;font-weight:700}
 .btn .icon,.pill .icon{width:14px;height:14px}
-.btn:hover,.tab:hover,.navitem:hover{border-color:var(--strong)}
-.primary{background:var(--action);border-color:var(--action);color:white}
-.warn{color:color-mix(in srgb,var(--rose) 66%,var(--ink));background:color-mix(in srgb,var(--rose) 11%,var(--card));border-color:color-mix(in srgb,var(--rose) 25%,var(--line))}
-.tone{background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--strong)}
-.card{border:1px solid var(--line);background:var(--card);border-radius:var(--radius)}
-.badge{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);color:var(--strong);background:color-mix(in srgb,var(--accent) 13%,var(--card))}
-.badge.sky{color:color-mix(in srgb,var(--signal) 72%,var(--ink));background:color-mix(in srgb,var(--signal) 11%,var(--card))}
-.badge.red{color:color-mix(in srgb,var(--rose) 70%,var(--ink));background:color-mix(in srgb,var(--rose) 12%,var(--card))}
-.badge.green{color:color-mix(in srgb,var(--green) 70%,var(--ink));background:color-mix(in srgb,var(--green) 12%,var(--card))}
-.page{max-width:1512px;margin:auto;padding:25px 38px 24px}
-.mast{border-bottom:1px solid var(--line);padding-bottom:16px}
-.mast .label{border-left:1px solid var(--edge);padding-left:13px;margin-left:3px}
-.tabs,.seg{display:flex;gap:4px}
-.tab{padding:7px 11px;color:var(--sub);font-size:12px}
-.tab[aria-pressed=true],.navitem[aria-pressed=true],.seg .btn[aria-pressed=true]{color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--card));border-color:color-mix(in srgb,var(--accent) 36%,var(--line))}
-.mode{margin-left:10px;min-width:104px}
-.intro{padding:25px 0 22px;align-items:end}
-.intro h1{font-size:clamp(34px,4.4vw,64px);letter-spacing:-.06em;line-height:1.02;margin:7px 0 9px}
-.intro .label{color:var(--strong)}
-.intro p{color:var(--sub);font-size:15px}
-.plate{border:1px solid var(--edge);border-radius:25px;padding:21px 24px 20px;background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--accent) 16%,var(--stage)),transparent 59%),var(--stage)}
-.devices{display:grid;grid-template-columns:minmax(0,1fr) minmax(306px,336px);align-items:center;gap:26px}
-.platform{margin:0 2px 10px}
-.platform .minor{font-size:11px}
-.mac,.phone{overflow:hidden;border:1px solid var(--edge);background:var(--canvas);box-shadow:0 24px 48px #05081635}
-.mac{border-radius:18px}
-.titlebar{padding:10px 14px;background:var(--secondary);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:11px;color:var(--sub)}
-.lights{gap:6px}.lights i{width:10px;height:10px;border-radius:100%;background:#FF6059}.lights i:nth-child(2){background:#FFBD2E}.lights i:nth-child(3){background:#28C840}
-.titlebar .label{text-align:right;font-size:9px}
-.macbody{display:grid;grid-template-columns:174px minmax(0,1fr)}
-.sidebar{background:var(--secondary);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:16px}
-.sidebar .word{font-size:18px}
-.sidebar .logo{width:29px;height:29px}
-.side-device{padding:10px 9px;font-size:12px}
-.side-device .dot{width:5px;height:5px}
-.pair-preview{display:grid;justify-items:center;gap:5px;padding:8px;text-align:center;width:100%}
-.pair-preview:hover{border-color:var(--strong)}
-.pair-preview .qr-code{width:62px;height:62px}
-.qr-code{display:block;background:#fff;border-radius:6px;shape-rendering:crispEdges}
-.sidegroup{display:grid;gap:4px}.sidegroup .label{margin:0 6px 4px}
-.navitem{width:100%;display:flex;gap:8px;align-items:center;text-align:left;padding:6px;color:var(--sub);border-color:transparent;font-size:12px}
+.btn:hover,.navitem:hover,.pair-preview:hover{background:var(--canvas);border-color:var(--muted)}
+.primary,.primary:hover{background:var(--action);border-color:var(--action);color:var(--on-action)}
+.warn{color:color-mix(in srgb,var(--rose) 80%,var(--ink));border-color:color-mix(in srgb,var(--rose) 35%,var(--edge))}
+.card{border:1px solid var(--line);background:var(--card);border-radius:7px}
+.badge{display:grid;place-items:center;flex:none;width:22px;height:24px;color:var(--sub)}
+.badge.red{color:var(--rose)}
+.page{max-width:1392px;margin:auto;padding:0 50px 30px}
+.mast{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;min-height:67px;border-bottom:1px solid var(--line)}
+.mast .logo{width:27px;height:27px}
+.tabs,.mode,.seg{display:flex;align-items:center;gap:2px}
+.tabs,.mode{background:var(--secondary);padding:3px;border:1px solid var(--line);border-radius:7px}
+.mode{justify-self:end}
+.tab,.seg button{padding:5px 9px;border:1px solid transparent;background:transparent;border-radius:4px;color:var(--sub);white-space:nowrap;font-size:12px}
+.tab:hover,.seg button:hover{color:var(--ink);border-color:var(--line)}
+.tab[aria-pressed=true],.seg .btn[aria-pressed=true]{color:var(--ink);background:var(--card);border-color:var(--edge)}
+.plate{padding-top:24px}
+.devices{display:grid;grid-template-columns:minmax(0,1fr) minmax(305px,340px);align-items:start;gap:34px}
+.device{min-width:0}
+.platform{margin:0 0 9px;font-size:13px}
+.platform .minor{font-size:12px}
+.mac,.phone{overflow:hidden;background:var(--card)}
+.mac{border:1px solid var(--edge);border-radius:11px}
+.titlebar{padding:9px 13px;background:var(--secondary);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:12px;font-weight:700;color:var(--sub)}
+.lights{gap:6px}.lights i{width:10px;height:10px;border-radius:50%;background:#DF6658}.lights i:nth-child(2){background:#D8A848}.lights i:nth-child(3){background:#65A671}
+.macbody{display:grid;grid-template-columns:168px minmax(0,1fr)}
+.sidebar{background:var(--secondary);border-right:1px solid var(--line);padding:14px 12px;display:flex;flex-direction:column;gap:14px}
+.side-device{padding:3px 5px 12px;border-bottom:1px solid var(--edge);font-size:14px}
+.side-device .minor{padding-left:15px}
+.sidegroup{display:grid;gap:1px}.sidegroup .label{margin:0 6px 5px}
+.navitem{width:100%;display:flex;gap:8px;align-items:center;text-align:left;padding:5px 6px;color:var(--sub);background:transparent;border:1px solid transparent;border-radius:4px;font-size:13px}
+.navitem[aria-pressed=true]{color:var(--ink);background:var(--card);border-left-color:var(--accent);font-weight:700}
 .navitem .icon{width:15px;height:15px}
 .side-foot{margin-top:auto}
-.inbox{padding:19px;min-width:0}
-.inbox h2{font-size:31px;letter-spacing:-.055em;line-height:1.11;margin:3px 0 7px}
-.search{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--sub);width:min(185px,40%)}
-.search input{min-width:0;width:100%;background:none;border:0;font-size:11px}
-.spot{margin:15px 0 15px;padding:11px 12px;gap:10px;background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 14%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--accent) 27%,var(--line))}
-.spot .code{font-weight:750;font-size:25px;line-height:1.25;letter-spacing:.065em;color:var(--ink)}
-.feedhead{margin:0 0 8px}
-.transfer{padding:8px 9px;margin-bottom:12px;flex-wrap:wrap}
-.transfer .minor{display:block}
-.transfer-actions{display:flex;gap:5px;flex-wrap:wrap}
-.phonecard .transfer-actions{margin-top:6px}
-.phonecard .transfer-actions .btn{flex:1}
+.pair-preview{display:flex;align-items:center;gap:7px;padding:6px;text-align:left;width:100%;border-color:var(--edge);border-radius:5px}
+.pair-preview .qr-code{width:47px;height:47px;flex:none}
+.qr-code{display:block;background:#fff;border-radius:2px;shape-rendering:crispEdges}
+.inbox{padding:18px 22px 12px;min-width:0}
+.inbox h2{font-size:29px;letter-spacing:-.055em;line-height:1.12;margin-bottom:4px}
+.search{display:flex;align-items:center;gap:6px;padding:6px 7px;border:1px solid var(--edge);border-radius:5px;background:var(--card);color:var(--sub);width:min(180px,37%)}
+.search input{min-width:0;width:100%;background:none;border:0;font-size:12px}
+.search input::placeholder,.reply input::placeholder{color:var(--sub)}
+.spot{margin-top:15px;padding:8px 11px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:4px;background:var(--secondary)}
+.spot .code{font-weight:700;font-size:26px;line-height:1.22;letter-spacing:.04em;color:var(--ink)}
+.spot-note{display:flex;align-items:center;gap:4px;color:var(--sub);font-size:12px}
+.spot-note .icon{width:13px;height:13px}
+.transfer{padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.transfer-actions{display:flex;gap:4px;flex-wrap:wrap}
+.phonecard .transfer-actions{margin:7px 0 0 30px}
+.feedhead{margin-top:4px;padding:6px 0;flex-wrap:wrap}
 .seg{flex-wrap:wrap}
-.seg .btn{border-radius:999px;padding:4px 8px}
-.feed{display:grid;gap:6px}
-.notice{padding:8px 9px}
-.notice time{font-size:10px;color:var(--sub);white-space:nowrap}
-.notice-title{font-size:12px}
+.seg .btn{padding:3px 6px;font-weight:400}
+.feed,.popover .notice{border-top:1px solid var(--line)}
+.notice{padding:8px 1px}
+.notice+.notice{border-top:1px solid var(--line)}
+.notice time{font-size:11px;color:var(--sub);white-space:nowrap}
+.notice-title{font-size:13px}
 .notice-info{min-width:0;flex:1}
-.notice p{font-size:11px;color:var(--sub)}
-.reply{display:flex;gap:6px;margin:6px 0 0 43px}
-.reply input{width:100%;min-width:0;background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:11px}
-.empty{padding:20px;color:var(--sub)}
-.phone{border-radius:29px;padding:0 12px;border-width:3px}
-.systembar{padding:8px 6px 3px;font-size:11px}
-.camera{width:8px;height:8px;background:#030406;border:1px solid #363b45;border-radius:50%}
-.phoneheader{padding:8px 1px 7px}
-.phoneheader .logo{width:30px;height:30px}
-.phonebody{display:grid;gap:7px;padding:4px 0 5px}
-.phonebody h2{font-size:24px;line-height:1.12;letter-spacing:-.05em;margin:2px 0 0}
-.phonecard{padding:8px 9px}
-.phonecard h3{font-size:12px}.phonecard p{font-size:11px}
-.phonecard .badge{width:30px;height:30px}
-.phonecard .btn,.phonecard .pill{padding:4px 7px}
-.stats{display:flex;gap:9px;margin:6px 0 0 39px;font-size:10px;color:var(--sub)}
-.switch{position:relative;flex:none;width:42px;height:24px;padding:0;border:1px solid var(--edge);border-radius:16px;background:var(--secondary)}
-.switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:white}
-.switch[aria-checked=true]{background:var(--action);border-color:var(--action)}
-.switch[aria-checked=true]::after{left:21px}
-.checklist{display:grid;gap:3px;margin-top:5px}
-.checkline{font-size:11px}
-.checkline .icon{width:13px;height:13px}
-.checkline .pill{font-size:10px;padding:2px 6px}
-.homebar{width:88px;height:3px;border-radius:99px;background:var(--sub);margin:4px auto 6px}
-.demo-dialog{max-width:min(360px,calc(100% - 32px));width:100%;padding:15px;color:var(--ink);border-color:var(--edge);box-shadow:0 20px 48px #05081670}
-.demo-dialog::backdrop{background:#090c1370}
-.demo-dialog h2{font-size:19px;letter-spacing:-.025em}
+.notice p{font-size:12px;color:var(--sub)}
+.reply{display:flex;gap:5px;margin:5px 0 0 30px}
+.reply input{width:100%;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:5px;padding:4px 7px;font-size:12px}
+.empty{padding:16px 0;color:var(--sub)}
+.phone{border-radius:25px;padding:0 13px;border:4px solid var(--hardware)}
+.systembar{position:relative;padding:7px 1px 3px;font-size:12px}
+.camera{position:absolute;left:50%;translate:-50%;width:7px;height:7px;background:var(--hardware);border:1px solid var(--edge);border-radius:50%}
+.phoneheader{padding:7px 0 10px;border-bottom:1px solid var(--line)}
+.phoneheader .logo{width:27px;height:27px}
+.phonecard{padding:10px 0;border-bottom:1px solid var(--line)}
+.phonecard h3{font-size:14px}
+.phonecard p{font-size:12px}
+.phonecard .btn{padding:4px 7px}
+.stats{display:flex;gap:10px;margin:3px 0 0 30px;font-size:11px;color:var(--sub)}
+.switch{position:relative;flex:none;width:39px;height:22px;padding:0;border:1px solid var(--edge);border-radius:6px;background:var(--secondary)}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:3px;background:#FAF8F4;border:1px solid #8E887D}
+.switch[aria-checked=true]{background:var(--accent);border-color:var(--action)}
+.switch[aria-checked=true]::after{left:20px}
+.checklist{display:grid;gap:2px;margin:5px 0 0 30px}
+.checkline{font-size:12px}
+.checkline .pill{font-size:11px}
+.homebar{width:82px;height:3px;border-radius:3px;background:var(--muted);margin:7px auto 6px}
+.demo-dialog{max-width:min(372px,calc(100% - 24px));width:100%;padding:15px;color:var(--ink);border-color:var(--edge)}
+.demo-dialog::backdrop{background:#18171575}
+.demo-dialog h2{font-size:20px;letter-spacing:-.025em}
 .demo-dialog .qr-code{width:176px;height:176px;margin:12px auto}
-.dialog-body{margin:10px 0;display:grid;gap:8px}
-.dialog-body input{max-width:100%;width:100%;padding:7px;border-radius:8px;border:1px solid var(--edge);background:var(--canvas)}
+.dialog-body{margin:9px 0;display:grid;gap:8px}
+.dialog-body input{max-width:100%;width:100%;padding:7px;border-radius:5px;border:1px solid var(--edge);background:var(--card)}
 .dialog-body .card{padding:7px 8px}
-.footer{margin-top:13px}
-.brandgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.brandblock{padding:16px 20px}
-.brandblock h3{font-size:17px;margin:3px 0 12px;letter-spacing:-.025em}
-.sizes{gap:18px;min-height:145px;align-items:end}
-.sizes>div{display:grid;justify-items:center;gap:6px}
-.lockup{width:260px;max-width:100%;height:auto;display:block;margin:-1px 0 10px}
-.minibar,.osbar{border:1px solid var(--line);border-radius:8px;background:var(--secondary);padding:7px 10px}
-.minibar .icon{width:19px;height:19px}
-.tokens{grid-column:1/-1}
-.swatches{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-top:7px}
-.swatch{min-width:0}.swatch i{display:block;border-radius:6px;border:1px solid var(--edge);height:26px;margin:0 0 4px}
+.brandgrid{display:grid;grid-template-columns:1fr 1fr;column-gap:30px}
+.brandblock{padding:16px 0;border-top:1px solid var(--line);min-width:0}
+.brandblock h2{font-size:21px;letter-spacing:-.035em;margin-bottom:10px}
+.sizes{gap:17px;min-height:129px;align-items:end}
+.sizes>div{display:grid;justify-items:center;gap:5px}
+.lockup{width:270px;max-width:100%;height:auto;display:block;margin:0 0 9px}
+.minibar,.osbar{border:1px solid var(--line);background:var(--secondary);padding:7px 10px}
+.minibar{border-radius:4px}
+.tokens,.type-sample{grid-column:1/-1}
+.swatches{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin:5px 0 11px}
+.swatch{min-width:0;overflow-wrap:anywhere}
+.swatch i{display:block;border:1px solid var(--edge);height:25px;margin-bottom:3px}
 .swatch .mono{font-size:10px}
-.type-sample{grid-column:1/-1;gap:18px}.type-sample strong{font-size:25px;letter-spacing:-.045em}
-.menuscene{min-height:485px;background:radial-gradient(ellipse at 75% 25%,color-mix(in srgb,var(--accent) 35%,var(--stage)),var(--stage) 65%);border-radius:16px;overflow:hidden}
-.osbar{border-radius:0}.popwrap{display:flex;justify-content:end;padding:14px clamp(12px,5vw,35px)}
-.popover{width:min(355px,100%);min-width:0;padding:14px;display:grid;gap:8px;box-shadow:0 15px 45px #080a1640}
+.type-sample{gap:18px}.type-sample strong{font-size:24px;letter-spacing:-.045em}
+.menuscene{min-height:465px;border:1px solid var(--edge);background:var(--secondary);border-radius:9px;overflow:hidden}
+.osbar{background:var(--card);border-width:0 0 1px;flex-wrap:wrap}
+.osbar .mark-slot{padding:3px 5px;background:var(--secondary);border:1px solid var(--line);border-radius:4px}
+.popwrap{display:flex;justify-content:end;padding:8px clamp(12px,5vw,30px) 18px}
+.popover{width:min(338px,100%);min-width:0;padding:13px;display:grid;gap:6px;border-color:var(--edge)}
 .popover>.between{flex-wrap:wrap}
-@media(max-width:360px){.mast .tabs{min-width:0;flex-wrap:wrap}}
-.scanner{width:100%;height:467px;padding:14px 5px;display:grid;gap:10px;align-content:start}
-.viewfinder{height:243px;background:#0c111b;border:1px solid var(--edge);border-radius:14px;display:grid;place-items:center}
-.reticle{width:152px;height:152px;background:
-  linear-gradient(var(--signal),var(--signal)) center/100% 1px no-repeat,
-  conic-gradient(at 2px 2px,var(--signal) 90deg,#0000 0) 0 0/100% 100%;
-  border:2px dashed #546178;border-radius:16px}
-@media(max-width:1100px){.page{padding-inline:20px}.plate{padding-inline:15px}.devices{gap:15px;grid-template-columns:minmax(0,1fr) 306px}.macbody{grid-template-columns:140px minmax(0,1fr)}.inbox{padding:12px}.sidebar{padding-inline:8px}}
-@media(max-width:900px){.devices{grid-template-columns:1fr;justify-items:center}.device{width:100%;max-width:820px}.device.mobile{max-width:336px}.intro{align-items:start}.intro>.label,.mast .label{display:none}.swatches{grid-template-columns:repeat(6,minmax(0,1fr))}}
-@media(max-width:560px){.page{padding:12px}.mast{flex-wrap:wrap}.mast .tabs{order:3;flex-basis:100%}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:grid;grid-template-columns:1fr 1fr;gap:7px;border:0;border-bottom:1px solid var(--line)}.sidebar>.sidegroup[aria-label],.sidebar>.row{display:none}.sidebar .side-foot{margin:0}.pair-preview{grid-row:span 2}.brandgrid{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:20px}.spot .badge,.feedhead>.label{display:none}.notice time{display:none}}
+.scanner{width:100%;padding:12px 0;display:grid;gap:9px;align-content:start}
+.viewfinder{height:247px;background:#1E1D1A;border:1px solid var(--edge);border-radius:7px;display:grid;place-items:center}
+.reticle{width:148px;height:148px;border:2px dashed #8E887D;position:relative}
+.reticle::after{content:"";position:absolute;inset:50% 4px auto;border-top:1px solid #E86340}
+@media(max-width:1100px){.page{padding-inline:24px}.devices{gap:17px;grid-template-columns:minmax(0,1fr) 310px}.macbody{grid-template-columns:142px minmax(0,1fr)}.inbox{padding-inline:13px}}
+@media(max-width:880px){.devices{grid-template-columns:1fr;justify-items:center}.device{width:100%}.device.mobile{max-width:350px}.swatches{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:560px){.page{padding:0 12px 18px}.mast{grid-template-columns:1fr auto;gap:6px;padding:6px 0}.mast .tabs{grid-row:2;grid-column:1/-1;width:max-content;max-width:100%;flex-wrap:wrap}.mast .mode{grid-row:1;grid-column:2}.plate{padding-top:15px}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:0;border-bottom:1px solid var(--line)}.sidebar>.sidegroup[aria-label]{display:none}.sidebar .side-foot{margin:0}.pair-preview{grid-row:span 2}.brandgrid{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:22px}.notice time{display:none}}
+@media(max-width:360px){.tab{padding-inline:6px}.notice .row{gap:5px}.phone{padding-inline:10px}.phonecard .transfer-actions{margin-left:0}.sizes .logo{max-width:100%}}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <linearGradient id="tile" x2="1" y2="1"><stop stop-color="#131624"/><stop offset="1" stop-color="#1E2440"/></linearGradient>
-  <linearGradient id="signal" x2="1" y2="1"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#2DD4BF"/></linearGradient>
   <symbol id="app-logo" viewBox="0 0 512 512">
-    <path d="M136 8h240c90 0 128 38 128 128v240c0 90-38 128-128 128H136C46 504 8 466 8 376V136C8 46 46 8 136 8Z" fill="url(#tile)" stroke="#fff" stroke-opacity=".2"/>
-    <path d="M128 128h64v192h192v64H128z" fill="#fff"/>
-    <g fill="url(#signal)"><path d="M256 120a136 136 0 0 1 136 136h-32a104 104 0 0 0-104-104z"/><circle cx="280" cy="232" r="24"/></g>
+    <rect x="28" y="28" width="456" height="456" rx="110" fill="#1E1D1A" stroke="#100F0E" stroke-width="2"/>
+    <rect x="32" y="32" width="448" height="448" rx="106" fill="none" stroke="#514C44" stroke-width="2"/>
+    <path fill="#F4F1EA" d="M112 96H208V248L272 312L200 384H112Z M240 384L312 312L288 288H408V384Z"/><circle fill="#E86340" cx="352" cy="184" r="32"/>
   </symbol>
-  <symbol id="mark" viewBox="0 0 64 64"><path fill="currentColor" d="M16 16h8v24h24v8H16zM32 15a17 17 0 0 1 17 17h-4a13 13 0 0 0-13-13z"/><circle fill="currentColor" cx="35" cy="29" r="3"/></symbol>
+  <symbol id="mark" viewBox="0 0 64 64"><path fill="currentColor" d="M14 12H26V31L34 39L25 48H14Z M30 48L39 39L36 36H51V48Z"/><circle fill="currentColor" cx="44" cy="23" r="4"/></symbol>
   <symbol id="wordmark" viewBox="0 0 320 80">
-    <use href="#app-logo" x="7" y="7" width="66" height="66"/>
-    <path transform="translate(92 0)" fill="currentColor" d="M0 19h7v34h22v7H0zM34 30h7v30h-7zM37.5 17a4 4 0 1 1 0 8 4 4 0 1 1 0-8zM51 21h7v9h9v6h-9v13q0 5 5 5h4v6h-6q-10 0-10-11V36h-6v-6h6zM73 17h7v17q4-5 10-5 11 0 11 12v19h-7V42q0-7-6-7-8 0-8 8v17h-7zM108 30h7v18q0 7 6 7 8 0 8-8V30h7v30h-7v-4q-4 5-10 5-11 0-11-12zM155 29q7 0 13 4l-3 5q-5-3-10-3-5 0-5 3t8 4q11 2 11 9 0 10-13 10-8 0-15-5l4-5q6 4 11 4 6 0 6-4 0-3-8-4-11-2-11-9 0-9 12-9z"/>
+    <use href="#app-logo" x="0" y="0" width="80" height="80"/>
+    <path transform="translate(90 0)" fill="currentColor" d="M0 18h8v34h24v8H0zM37 30h7v30h-7zM37 18h7v7h-7zM55 21h7v9h9v6h-9v13q0 5 5 5h4v6h-6q-10 0-10-11V36h-6v-6h6zM77 18h7v16q4-5 10-5 11 0 11 12v19h-7V42q0-7-6-7-8 0-8 8v17h-7zM112 30h7v18q0 7 6 7 8 0 8-8V30h7v30h-7v-4q-4 5-10 5-11 0-11-12zM159 29q7 0 13 4l-3 5q-5-3-10-3-5 0-5 3t8 4q11 2 11 9 0 10-13 10-8 0-15-5l4-5q6 4 11 4 6 0 6-4 0-3-8-4-11-2-11-9 0-9 12-9z"/>
   </symbol>
 </defs></svg>
 <main class="page">
   <header class="mast between">
-    <div class="row" id="mast-brand"></div>
+    <h1 class="row" id="mast-brand"></h1>
     <div class="tabs" aria-label="Showcase views">
       <button class="tab" data-view="devices" aria-pressed="true">Side-by-side</button>
       <button class="tab" data-view="brand" aria-pressed="false">Logo &amp; brand</button>
       <button class="tab" data-view="menu" aria-pressed="false">Mac menu bar</button>
     </div>
-    <button class="btn mode" id="mode" aria-label="Switch to light mode"></button>
+    <div class="mode" aria-label="Appearance">
+      <button class="tab" data-theme-choice="light" aria-pressed="true">Light</button>
+      <button class="tab" data-theme-choice="dark" aria-pressed="false">Dark</button>
+    </div>
   </header>
-  <div class="intro between">
-    <div><div class="label" id="chapter">01 / Product surfaces</div><h1 id="headline">Same signal. Two screens.</h1><p id="lede">Your phone’s notifications, right where you work.</p></div>
-    <div class="label">Obsidian &amp; Signal &nbsp;/&nbsp; Design study</div>
-  </div>
   <section class="plate" id="devices" aria-label="Mac and Android app mockups">
     <div class="devices">
       <article class="device" id="mac"></article>
       <article class="device mobile" id="android"></article>
     </div>
-    <footer class="footer between"><div class="label">Lithus / Interface study</div><div class="label">Local by design · Sample data</div></footer>
   </section>
   <section class="plate" id="brand" aria-label="Logo and brand" hidden></section>
   <section class="plate" id="menu" aria-label="Mac menu bar mockup" hidden></section>
@@ -228,9 +214,6 @@ const paths = {
   cal:'<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-11 4h2"/>',
   wifi:'<path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4 4 0 0 1 6 0m-3 3h.01"/>',
   battery:'<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 10v4M6 12h9"/>',
-  arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
-  moon:'<path d="M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/>',
-  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1m0-14-1 1M6 18l-1 1"/>',
   file:'<path d="M7 3h7l4 4v14H7zM14 3v5h4M10 12h5m-5 4h5"/>',
   link:'<path d="m9 15 6-6m-7 4-2 2a2.8 2.8 0 0 0 4 4l3-3m3-5 2-2a2.8 2.8 0 0 0-4-4l-3 3"/>',
   clipboard:'<rect x="6" y="5" width="12" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="var(--secondary)"/><path d="M9 12h6m-6 4h6"/>',
@@ -239,117 +222,107 @@ const paths = {
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 const logo = (name='app-logo', cls='logo', size='') => `<svg class="${cls}" ${size ? `style="width:${size}px;height:${size}px"` : ''} aria-hidden="true"><use href="#${name}"/></svg>`;
 const badge = (name, color='') => `<span class="badge ${color}">${icon(name)}</span>`;
-const brand = () => `${logo()}<strong class="word">Lithus</strong>`;
+const brand = () => `${logo('mark')}<strong class="word">Lithus</strong>`;
 const connected = () => '<span class="pill"><i class="dot"></i>Connected</span>';
-const transferActions = (target, verbose=false) => `<div class="transfer-actions">${[['file','File'],['link','Link'],['clipboard','Clipboard']].map(([glyph,label]) => `<button class="btn" data-transfer="${glyph}" data-target="${target}">${icon(glyph)}${verbose?'Send '+label.toLowerCase():label}</button>`).join('')}</div>`;
+const transferActions = target => `<div class="transfer-actions">${[['file','File'],['link','Link'],['clipboard','Clipboard']].map(([glyph,label]) => `<button class="btn" data-transfer="${glyph}" data-target="${target}">${icon(glyph)}${label}</button>`).join('')}</div>`;
 const qrRows = ["11111110010000011011101111111","10000010110110000000101000001","10111010011100101010001011101","10111010110100000111001011101","10111010001011110111101011101","10000010101001111100001000001","11111110101010101010101111111","00000000000011001000100000000","11111011111010100101010101010","10101100010000001111101110001","01011110110110011000110110000","00001101011100111010010101010","01101111010100000100000001100","00111001011011101111111110001","00111011101001111010001111100","00000001111011011001110010010","11110111001010110100100001100","11111100011000001001111110101","10110011000110010000000010100","10111000110100111011100000010","10011010001100010101111110111","00000000111011101110100011111","11111110110001111011101011100","10000010000011011011100010001","10111010110010100100111110110","10111010110000000001010101111","10111010101110011000111111110","10000010110100100000101111010","11111110101100011101011110100"];
-const qr = () => `<svg class="qr-code" viewBox="0 0 37 37" role="img" aria-label="Sample pairing QR, not a live pairing code"><path fill="#111827" d="${qrRows.map((row,y)=>Array.from(row,(bit,x)=>bit==='1'?`M${x+4} ${y+4}h1v1h-1z`:'').join('')).join('')}"/></svg>`;
+const qr = () => `<svg class="qr-code" viewBox="0 0 37 37" role="img" aria-label="Sample pairing QR, not a live pairing code"><path fill="#1A1917" d="${qrRows.map((row,y)=>Array.from(row,(bit,x)=>bit==='1'?`M${x+4} ${y+4}h1v1h-1z`:'').join('')).join('')}"/></svg>`;
 const filters = [['All','bell'],['OTPs','key'],['Messages','chat'],['Calls','call']];
 const entries = [
-  {category:'OTPs',icon:'key',color:'sky',title:'Northstar Bank',body:'Verification code · 482 910',time:'10:42'},
-  {category:'Messages',icon:'chat',color:'green',title:'WhatsApp · Maya Chen',body:'I’m at the coffee shop. Want me to grab you one?',time:'10:40',reply:true},
+  {category:'OTPs',icon:'key',title:'Northstar Bank',body:'Your verification code is 482 910.',time:'10:42'},
+  {category:'Messages',icon:'chat',title:'Maya Chen on WhatsApp',body:'I’m at the coffee shop. Want me to grab you one?',time:'10:40',reply:true},
   {category:'Calls',icon:'call',color:'red',title:'Missed call · Alex Morgan',body:'From your phone',time:'10:37'},
   {category:'Messages',icon:'chat',title:'Slack · #studio',body:'Jordan shared the revised design notes.',time:'10:34'},
-  {category:'All',icon:'cal',color:'sky',title:'Calendar · Studio sync',body:'Starts in 15 minutes',time:'10:29'},
+  {category:'All',icon:'cal',title:'Studio sync',body:'Calendar reminder: starts in 15 minutes',time:'10:29'},
 ];
 const filterButtons = (side=false) => filters.map(([name,glyph]) => `<button class="${side?'navitem':'btn'}" data-filter="${name}" aria-pressed="${name==='All'}">${side?icon(glyph):''}${name}</button>`).join('');
-const notice = (item, compact=false) => `<article class="notice card">
+const notice = (item, compact=false) => `<article class="notice">
   <div class="row">${badge(item.icon,item.color)}<div class="notice-info"><strong class="notice-title">${item.title}</strong><p>${item.body}</p></div>
   <time class="mono">${item.time}</time>${item.live&&!compact?'<button class="btn warn" id="decline">Decline</button>':''}</div>
-  ${item.reply&&!compact?`<form class="reply"><input aria-label="Reply to Maya" placeholder="Reply to Maya…" required><button class="btn">${icon('arrow')} Send</button></form>`:''}
+  ${item.reply&&!compact?`<form class="reply"><input aria-label="Reply to Maya" placeholder="Reply to Maya…" required><button class="btn">Send</button></form>`:''}
 </article>`;
 const activeCall = {category:'Calls',icon:'call',color:'red',title:'Incoming call · Drew Patel',body:'Ringing on your phone',time:'10:43',live:true};
-const spotlight = () => `<div class="spot card between">
-  <div class="row">${badge('key','sky')}<div><div class="label">Northstar Bank / One-time code</div><div class="code mono">482 910</div><div class="micro minor">${icon('check')} Auto-copied to clipboard</div></div></div>
-  <button class="btn primary" data-copy>${icon('copy')} Copy code</button>
+const spotlight = () => `<div class="spot between">
+  <div><div class="label">Northstar Bank one-time code</div><div class="code mono">482 910</div><div class="spot-note">${icon('check')} Auto-copied</div></div>
+  <button class="btn primary" data-copy aria-label="Copy one-time code">${icon('copy')} Copy</button>
 </div>`;
-document.querySelector('#mast-brand').innerHTML = brand() + '<span class="label">Design system / 01</span>';
+document.querySelector('#mast-brand').innerHTML = brand();
 document.querySelector('#mac').innerHTML = `
-  <div class="platform between"><div class="row label">${icon('monitor')} 01 / macOS</div><span class="minor">Notification inbox</span></div>
+  <div class="platform between"><strong>Mac</strong><span class="minor">Notification inbox</span></div>
   <div class="mac">
-    <div class="titlebar"><div class="lights row" aria-hidden="true"><i></i><i></i><i></i></div><span>Lithus</span><span class="label">Workspace</span></div>
+    <div class="titlebar"><div class="lights row" aria-hidden="true"><i></i><i></i><i></i></div><span>Lithus</span></div>
     <div class="macbody">
       <aside class="sidebar">
-        <div class="row">${brand()}</div>
-        <div class="side-device card"><div class="row"><i class="dot"></i><strong>Pixel 9</strong></div><div class="minor micro">Connected via Wi-Fi</div></div>
+        <div class="side-device"><div class="row"><i class="dot"></i><strong>Pixel 9</strong></div><div class="minor micro">Connected via Wi-Fi</div></div>
         <nav class="sidegroup" aria-label="Inbox navigation"><div class="label">Activity</div>${filterButtons(true)}</nav>
         <div class="sidegroup"><div class="label">Phone apps</div><button class="navitem" id="app-windows">${icon('window')} App windows</button><button class="navitem" data-search="WhatsApp">${icon('chat')} WhatsApp</button><button class="navitem" data-search="Slack">${icon('grid')} Slack</button><button class="navitem" data-search="Calendar">${icon('cal')} Calendar</button></div>
-        <button class="pair-preview card" id="pair-qr"><span class="label">Pair a device</span>${qr()}<span class="micro">Show pairing QR</span></button>
+        <button class="pair-preview card" id="pair-qr">${qr()}<span class="micro">Show pairing QR</span></button>
         <button class="navitem side-foot" id="settings-toggle" aria-expanded="false">${icon('filter')} Settings</button>
       </aside>
       <div class="inbox">
-        <div class="between"><div><div class="label">Activity / Today</div><h2>Inbox</h2></div><label class="search">${icon('search')}<input id="search" type="search" aria-label="Search notifications" placeholder="Search inbox"></label></div>
-        <p class="minor">Notifications from Pixel 9.</p>
+        <div class="between"><h2>Inbox</h2><label class="search">${icon('search')}<input id="search" type="search" aria-label="Search notifications" placeholder="Search inbox"></label></div>
         ${spotlight()}
-        <section class="transfer card between" aria-label="Send to phone">
-          <div class="row">${badge('arrow')}<div><strong class="notice-title">Send to phone</strong><span class="micro minor">File, link or copied text</span></div></div>
-          ${transferActions('Pixel 9',true)}
+        <section class="transfer between" aria-label="Send to phone">
+          <strong class="notice-title">Send to phone</strong>
+          ${transferActions('Pixel 9')}
         </section>
         <div class="phonecard card between" id="settings-preview" hidden><span>Auto-copy one-time codes</span><button class="switch" id="autocopy" role="switch" aria-label="Auto-copy one-time codes" aria-checked="true"></button></div>
-        <div class="feedhead between"><strong class="label">Recent activity</strong><div class="seg" aria-label="Filter notifications">${filterButtons()}</div></div>
+        <div class="feedhead between"><strong class="label">Today</strong><div class="seg" aria-label="Filter notifications">${filterButtons()}</div></div>
         <div id="feed" class="feed"></div>
         <p class="minor micro" id="mac-feedback" aria-live="polite"></p>
       </div>
     </div>
   </div>`;
 document.querySelector('#android').innerHTML = `
-  <div class="platform between"><div class="row label">${icon('phone')} 02 / Android</div><span class="minor">Forwarding controls</span></div>
+  <div class="platform between"><strong>Android</strong><span class="minor">Forwarding controls</span></div>
   <div class="phone">
     <div class="systembar between"><strong class="mono">10:42</strong><i class="camera" aria-hidden="true"></i><span class="row">${icon('wifi')}${icon('battery')}</span></div>
     <div class="phoneheader between"><div class="row">${brand()}</div>${connected()}</div>
     <div class="phonebody" id="phonebody">
-      <h2>Your relay</h2><p class="minor micro">Forward phone notifications to your Mac.</p>
-      <section class="phonecard card">
-        <div class="between"><div class="row">${badge('monitor','sky')}<div><h3>Studio MacBook</h3><p class="minor">Connected via local Wi-Fi</p></div></div><i class="dot"></i></div>
-        <div class="stats"><span>Phone battery 84%</span><span>·</span><span>Synced just now</span></div>
+      <section class="phonecard">
+        <div class="row">${badge('monitor')}<div><h3>Studio MacBook</h3><p class="minor">Connected via local Wi-Fi</p></div></div>
+        <div class="stats"><span>Phone battery 84%</span><span>Synced just now</span></div>
       </section>
-      <section class="phonecard card" aria-label="Send to Mac"><div class="row">${badge('arrow')}<div><h3>Send to Mac</h3><p class="minor">Share over your local connection</p></div></div>${transferActions('Studio MacBook')}</section>
-      <section class="phonecard card between"><div class="row">${badge('bell')}<div><h3>Forward notifications</h3><p class="minor" id="forward-text">Forwarding is on</p></div></div><button class="switch" id="forward" role="switch" aria-label="Forward notifications" aria-checked="true"></button></section>
-      <section class="phonecard card"><div class="row">${badge('shield','green')}<div><h3>Permissions</h3><p class="minor">Manage what Lithus can access</p></div></div>
+      <section class="phonecard" aria-label="Send to Mac"><div class="row">${badge('file')}<h3>Send to Mac</h3></div>${transferActions('Studio MacBook')}</section>
+      <section class="phonecard between"><div class="row">${badge('bell')}<div><h3>Forward notifications</h3><p class="minor" id="forward-text">Forwarding is on</p></div></div><button class="switch" id="forward" role="switch" aria-label="Forward notifications" aria-checked="true"></button></section>
+      <section class="phonecard"><div class="row">${badge('shield')}<h3>Permissions</h3></div>
         <div class="checklist"><div class="checkline between"><span>Notification access</span><span class="pill">${icon('check')} Allowed</span></div><div class="checkline between"><span>Companion association</span><span class="pill">${icon('check')} Linked</span></div></div>
       </section>
-      <section class="phonecard card between"><div class="row">${badge('qr')}<div><h3>Pair your Mac</h3><p class="minor">Scan the QR on your Mac</p></div></div><button class="btn primary" id="open-scanner">Scan QR</button></section>
-      <section class="phonecard card"><div class="row">${badge('bolt','sky')}<div><h3>Last forwarded</h3><p class="minor" id="test-result" aria-live="polite">Northstar Bank · 10:42</p></div></div><button class="btn" id="test-alert" style="margin-top:6px;width:100%">Send test alert</button></section>
+      <section class="phonecard between"><div class="row">${badge('qr')}<div><h3>Pair your Mac</h3><p class="minor">Use the code on your Mac</p></div></div><button class="btn primary" id="open-scanner">Scan QR</button></section>
+      <section class="phonecard between"><div class="row">${badge('bolt')}<div><h3>Last forwarded</h3><p class="minor" id="test-result" aria-live="polite">Northstar Bank at 10:42</p></div></div><button class="btn" id="test-alert">Send test alert</button></section>
     </div>
-    <section class="scanner" id="scanner" hidden><h2>Scan pairing QR</h2><p class="minor">Center the QR code on your Mac inside the frame.</p><div class="viewfinder" aria-label="Demo camera preview"><div class="reticle"></div></div><p class="micro minor">Preview only · Camera not accessed</p><button class="btn" id="close-scanner">Cancel</button></section>
+    <section class="scanner" id="scanner" hidden><h2>Scan pairing QR</h2><p class="minor">Center the QR code from your Mac in the frame.</p><div class="viewfinder" aria-label="Demo camera preview"><div class="reticle"></div></div><p class="micro minor">The preview does not use your camera.</p><button class="btn" id="close-scanner">Cancel</button></section>
     <div class="homebar" aria-hidden="true"></div>
   </div>`;
 const colors = [
-  ['Canvas','#0F1117','#F6F7F9'],['Secondary','#161922','#ECEEF2'],['Surface','#1C202B','#FFFFFF'],['Border','#FFFFFF14','#0F172A14'],['Text','#F8FAFC','#0F172A'],
-  ['Secondary text','#94A3B8','#475569'],['Muted','#64748B','#94A3B8'],['Accent','#6366F1','#4F46E5'],
-  ['Signal','#38BDF8','#0EA5E9'],['Connected','#10B981','#059669'],['Urgent','#F43F5E','#E11D48'],['Warning','#F59E0B','#D97706'],
+  ['Canvas','#F4F1EA','#181715'],['Surface','#FAF8F4','#211F1C'],['Recess','#EAE5DB','#141311'],['Hairline','#DDD7CC','#312E29'],
+  ['Ink','#1A1917','#F2EFE9'],['Secondary text','#5C5850','#A39D93'],['Muted','#8E887D','#706B62'],['Vermilion','#D94E2A','#E86340'],
+  ['Connected','#2D7A4F','#4AA370'],['Decline','#B83227','#E05247'],
 ];
 const swatches = index => `<div class="swatches">${colors.map(([name,...values]) => `<div class="swatch"><i style="background:${values[index]}"></i><div class="micro">${name}</div><div class="mono minor">${values[index]}</div></div>`).join('')}</div>`;
 document.querySelector('#brand').innerHTML = `<div class="brandgrid">
-  <section class="card brandblock"><div class="label">01 / App icon</div><h3>Monolith + signal</h3><div class="sizes row">${[128,64,32,16].map(size => `<div>${logo('app-logo','logo',size)}<span class="mono micro minor">${size} px</span></div>`).join('')}</div></section>
-  <section class="card brandblock"><div class="label">02 / Lockups</div><h3>Wordmark &amp; template</h3>${logo('wordmark','lockup')}<div class="minibar between"><span class="label">macOS menu bar template</span><div class="row">${logo('mark','icon')}${icon('wifi')}<span class="mono micro">10:42</span></div></div></section>
-  <section class="card brandblock tokens"><div class="label">03 / Palette</div><h3>Shared semantic colors</h3><div class="label">Dark</div>${swatches(0)}<div class="label" style="margin-top:10px">Light</div>${swatches(1)}</section>
-  <section class="card brandblock type-sample row"><div><div class="label">04 / Type</div><strong>Calm, clear hierarchy.</strong></div><p class="minor">System sans · 32/36 display · 20/24 title · 14/20 body · 12/16 caption<br>System mono · <span class="mono">482 910 &nbsp; / &nbsp; 10:42</span></p></section>
+  <section class="brandblock"><h2>App icon</h2><div class="sizes row">${[128,64,32,16].map(size => `<div>${logo('app-logo','logo',size)}<span class="micro minor">${size} px</span></div>`).join('')}</div><p class="minor micro">Two slabs meet at a keyed joint. A single dot marks the signal.</p></section>
+  <section class="brandblock"><h2>Wordmark and template</h2>${logo('wordmark','lockup')}<div class="minibar between"><span class="micro minor">macOS menu bar</span><div class="row">${logo('mark','icon')}${icon('wifi')}<span class="mono micro">10:42</span></div></div></section>
+  <section class="brandblock tokens"><h2>Palette</h2><div class="label">Limestone</div>${swatches(0)}<div class="label">Basalt</div>${swatches(1)}</section>
+  <section class="brandblock type-sample row"><strong>Inbox</strong><p class="minor">Helvetica Neue or system sans for the interface.<br>Monospace for codes and times: <span class="mono">482 910 / 10:42</span></p></section>
 </div>`;
-document.querySelector('#menu').innerHTML = `<div class="menuscene"><div class="osbar between"><div class="row"><strong>Lithus</strong><span class="minor">File &nbsp; Edit &nbsp; View</span></div><div class="row">${logo('mark','icon')}${icon('wifi')}${icon('battery')}<span class="mono micro">Tue 10:42</span></div></div>
-  <div class="popwrap"><article class="card popover"><div class="between"><div class="row">${brand()}</div>${connected()}</div><p class="minor">Pixel 9 · Local Wi-Fi</p>
-  ${notice(entries[0],true)}${notice(entries[1],true)}<div class="between"><button class="btn" data-copy>${icon('copy')} Copy latest OTP</button><button class="btn primary" data-open-inbox>Open inbox ${icon('arrow')}</button></div></article></div></div>`;
-const chapters = {
-  devices:['01 / Product surfaces','Same signal. Two screens.','Your phone’s notifications, right where you work.'],
-  brand:['02 / Visual identity','Obsidian & Signal','A solid monolith with one bright signal.'],
-  menu:['03 / macOS accessory','Lithus in the menu bar','Check the connection or copy the latest code without opening the inbox.'],
-};
-const mode = document.querySelector('#mode');
+document.querySelector('#menu').innerHTML = `<div class="menuscene"><div class="osbar between"><div class="row"><strong>Lithus</strong><span class="minor">File &nbsp; Edit &nbsp; View</span></div><div class="row"><span class="mark-slot">${logo('mark','icon')}</span>${icon('wifi')}${icon('battery')}<span class="mono micro">Tue 10:42</span></div></div>
+  <div class="popwrap"><article class="card popover"><div class="between"><div class="row">${brand()}</div>${connected()}</div><p class="minor">Pixel 9 on local Wi-Fi</p>
+  ${notice(entries[0],true)}${notice(entries[1],true)}<div class="between"><button class="btn" data-copy>${icon('copy')} Copy latest OTP</button><button class="btn primary" data-open-inbox>Open inbox</button></div></article></div></div>`;
+const views = ['devices','brand','menu'];
+const themeButtons = document.querySelectorAll('[data-theme-choice]');
 const readParams = new URLSearchParams(location.search);
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  const dark = theme==='dark';
-  mode.innerHTML = icon(dark?'moon':'sun') + (dark?'Dark mode':'Light mode');
-  mode.setAttribute('aria-label',`Switch to ${dark?'light':'dark'} mode`);
+  themeButtons.forEach(button=>button.setAttribute('aria-pressed',button.dataset.themeChoice===theme));
 }
 function setView(view) {
-  for (const name in chapters) document.querySelector(`#${name}`).hidden = name!==view;
+  for (const name of views) document.querySelector(`#${name}`).hidden = name!==view;
   document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.view===view));
-  ['chapter','headline','lede'].forEach((id,index)=>{ document.getElementById(id).textContent=chapters[view][index]; });
 }
-setTheme(readParams.get('theme')==='light'?'light':'dark');
-setView(Object.hasOwn(chapters,readParams.get('view'))?readParams.get('view'):'devices');
-mode.onclick = () => setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+setTheme(readParams.get('theme')==='dark'?'dark':'light');
+setView(views.includes(readParams.get('view'))?readParams.get('view'):'devices');
+themeButtons.forEach(button=>button.onclick=()=>setTheme(button.dataset.themeChoice));
 const search = document.querySelector('#search');
 const feed = document.querySelector('#feed');
 const feedback = document.querySelector('#mac-feedback');
@@ -430,7 +403,7 @@ function switchDemo(id,update) {
   };
 }
 switchDemo('forward', enabled => {document.querySelector('#forward-text').textContent=enabled?'Forwarding is on':'Forwarding is paused';});
-switchDemo('autocopy', enabled => {document.querySelector('.spot .micro').textContent=enabled?'Auto-copied to clipboard':'Auto-copy is off';});
+switchDemo('autocopy', enabled => {document.querySelector('.spot-note').textContent=enabled?'Auto-copied':'Auto-copy is off';});
 document.querySelector('#settings-toggle').onclick = event => {
   const panel=document.querySelector('#settings-preview');panel.hidden=!panel.hidden;event.currentTarget.setAttribute('aria-expanded',!panel.hidden);
 };
