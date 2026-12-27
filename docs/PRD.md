@@ -85,7 +85,7 @@ Existing alternatives each carry trade-offs:
 - Cloud relay or notification forwarding over cellular / remote networks.
 - iOS support.
 - Two-way actions (replying to messages, dismissing phone notifications from Mac).
-- File transfer, media controls, or remote mouse/keyboard input.
+- Media controls or remote mouse/keyboard input.
 - Persistent notification history or search across restarts.
 
 ## 8. Roadmap

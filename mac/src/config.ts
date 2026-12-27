@@ -7,6 +7,7 @@ import { decodeBase64 } from "./crypto.js";
 export interface Settings {
   autoCopyOtp: boolean;
   soundEnabled: boolean;
+  autoSendClipboard: boolean;
   mutedApps: string[];
 }
 
@@ -48,6 +49,7 @@ export function loadConfig(dir = defaultConfigDir()): Config {
     key: validKey ? data.key! : regenerateKey(),
     autoCopyOtp: typeof data.autoCopyOtp === "boolean" ? data.autoCopyOtp : true,
     soundEnabled: typeof data.soundEnabled === "boolean" ? data.soundEnabled : true,
+    autoSendClipboard: typeof data.autoSendClipboard === "boolean" ? data.autoSendClipboard : true,
     mutedApps: Array.isArray(data.mutedApps)
       ? data.mutedApps.filter((app): app is string => typeof app === "string") : [],
   };

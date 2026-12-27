@@ -3,8 +3,9 @@
 Lithus relays notifications from your Android phone to your MacBook over local
 Wi-Fi. See missed calls and app notifications in macOS Notification Center and
 in a local dashboard, and optionally copy detected one-time codes to your
-clipboard. From the dashboard you can also reply to messages and decline
-incoming calls. No cloud service or account is required.
+clipboard. Send files, links and copied text between the two in either direction,
+and reply to messages or decline incoming calls from the dashboard.
+No cloud service or account is required.
 
 ## Quickstart
 
@@ -49,6 +50,32 @@ a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
 phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
 bypasses Notification Access and does not verify Android's redaction behavior.
 
+## Files, links and clipboard
+
+| | How |
+| --- | --- |
+| Phone to Mac: files, links, text | **Share** in any app, then **Send to Mac**. |
+| Phone to Mac: clipboard | Tap **Send clipboard to Mac** in Lithus or add its Quick Settings tile. Android only lets the app on screen read the clipboard, so this cannot be automatic. |
+| Mac to phone: clipboard | Automatic for text you copy while the phone is connected (turn off in the dashboard), or **Send Clipboard**. |
+| Mac to phone: files, links | **Send to phone** in the dashboard. |
+
+Files land in `~/Downloads` on the Mac and in Downloads on Android 10 or newer
+(Lithus's own download folder on older versions). Existing files are never
+overwritten. Links shared from the phone open in the Mac's browser; links and
+files from the Mac arrive as phone notifications that open on tap. Shared text
+that is not a single web link goes to the Mac clipboard. Clipboard sharing is
+text only, up to 100,000 characters. Copies marked concealed or transient, as
+password managers do, are not sent automatically.
+
+The phone receives from the Mac only while it is connected. Grant Lithus
+**Notification Access** to keep that connection while the app is in the
+background. Sharing to the Mac reconnects by itself.
+
+Sharing adds no timers, polling or services on the phone. The Mac watches its
+clipboard only while a phone is connected, and while the phone's screen is off
+it holds the latest copy until the screen turns on. Battery use has not been
+measured.
+
 ## Reply and decline from the Mac
 
 With forwarding enabled, the dashboard shows a reply box under notifications
@@ -68,7 +95,9 @@ wake locks for these features.
 
 ## App sharing to Mac
 
-Install the open-source ADB and scrcpy tools on your Mac:
+The universal Lithus Mac DMG includes adb and scrcpy for Apple silicon and
+Intel. There are no extra tools to install. If you're running Lithus from
+source, install adb and scrcpy on your `PATH`, for example with Homebrew:
 
 ```sh
 brew install scrcpy android-platform-tools
@@ -182,13 +211,32 @@ is absent. Android sends `{"type":"ping"}` to check the connection, and the
 server responds with `{"type":"pong"}`. Invalid device messages receive
 `{"type":"error","error":"Invalid device message"}`.
 
+Sharing uses the same encrypted frames. Each item has an `id` of up to 64
+characters:
+
+| Plaintext | Direction |
+| --- | --- |
+| `{type:"clipboard",id,text}` | Both |
+| `{type:"link",id,url}` (`http` or `https`) | Both |
+| `{type:"file_start",id,name}`, `{type:"file_chunk",id,data}`, `{type:"file_end",id,size}` | Both; `data` is up to 128 KiB in standard base64 |
+| `{type:"file_abort",id}` | Both; discard the partial file |
+| `{type:"ack",id}` | Receiver, after each chunk; at most 4 chunks are unacknowledged |
+| `{type:"done",id}` or `{type:"failed",id}` | Receiver, once the item is stored or refused |
+| `{type:"screen",on}` | Phone to Mac |
+
+Senders give up after 30 seconds without a reply. The device socket accepts
+frames up to 1 MiB.
+
 **HTTP endpoints** (loopback-only except `POST /api/notify`):
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /` | Serve the offline dashboard. |
 | `GET /api/status` | Get `name`, `version`, `lanIp`, `port`, `dashboardPort`, `pairingUri`, `key`, `pin`, `qrSvg`, `connectedDevices`, and `settings`. |
-| `POST /api/settings` | Update any of `autoCopyOtp`, `soundEnabled`, or `mutedApps` (array of package names). |
+| `POST /api/settings` | Update any of `autoCopyOtp`, `autoSendClipboard`, `soundEnabled`, or `mutedApps` (array of package names). |
+| `POST /api/send/link` | Send `{"url":"https://…"}` to connected phones. |
+| `POST /api/send/clipboard` | Send the Mac's clipboard text to connected phones. |
+| `POST /api/send/file?name=<name>` | Stream the request body to connected phones as a file. |
 | `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
 | `GET /api/notifications` | Read the recent feed, newest received first. |
 | `GET /api/icons/:packageName` | Get the cached phone PNG or an SVG fallback. Pass `?name=…` to label a fallback when no built-in icon exists. |
@@ -232,9 +280,11 @@ content Android withholds. The Mac dashboard and
 settings are available only on loopback. Pinned TLS protects the LAN traffic
 and authenticates the Mac; the pairing key authenticates notification senders.
 Never share the pairing URI or QR: anyone holding the key can send
-notifications. Anyone who can use the Mac dashboard can reply as you and
-decline calls while the phone is connected. Regenerate the key if it was exposed and pair your phones
-again. Lithus is designed for local networks, not internet exposure.
+notifications, files, links the Mac opens, and clipboard text, and can receive
+what you copy on the Mac. Anyone who can use the Mac
+dashboard can reply as you and decline calls while the phone is connected.
+Regenerate the key if it was exposed and pair your
+phones again. Lithus is designed for local networks, not internet exposure.
 The OTP clipboard setting is on by default and can be disabled in the dashboard.
 
 MIT licensed. See [LICENSE](LICENSE).

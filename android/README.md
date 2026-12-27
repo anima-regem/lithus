@@ -17,6 +17,19 @@ Bluetooth companion and toggling Notification Access, a fresh SMS notification
 reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
 Mac Bluetooth pairing have not been verified.
 
+## Share with the Mac
+
+Use **Share**, then **Send to Mac** for files, links and text. To send what you
+copied, tap **Send clipboard to Mac** or its Quick Settings tile. Items from the
+Mac arrive while Lithus is connected; grant Notification Access to stay
+connected in the background. Allow notifications so links and files from the
+Mac can be shown.
+
+Sharing was checked on an Android 15 (API 35) emulator against the Mac server
+running on Linux: links, text and a file to the Mac; clipboard both ways; files
+and links to the phone; the Quick Settings tile; and holding Mac copies while
+the screen was off. It has not been run on a physical phone or against macOS.
+
 Replying to an SMS in Google Messages and declining a simulated call in Google
 Phone, including with the screen locked, were also verified only on an Android 15
 emulator. The reply and a decline were also checked after companion association and
