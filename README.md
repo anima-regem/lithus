@@ -42,9 +42,12 @@ already on, turn it off and back on after association so Android refreshes the
 listener. On earlier versions, skip the Bluetooth association. Notification
 traffic still uses the encrypted Wi-Fi connection, not Bluetooth.
 
-Android 15+ OTP delivery through Notification Access has not been verified on an
-emulator or physical device. The built-in test OTP bypasses Notification Access
-and only verifies the relay, not Android's OTP-redaction behavior.
+The Android debug APK built on Linux and installed and opened on an Android 15
+(API 35) emulator. Test SMS notifications from Google Messages arrived with the
+OTP redacted before association and with the full code afterward. The test used
+a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
+phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
+bypasses Notification Access and does not verify Android's redaction behavior.
 
 ## Reply and decline from the Mac
 

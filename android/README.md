@@ -10,14 +10,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-Verified only on an Android 15 (API 35) emulator, not on a phone: replying to an
-SMS in Google Messages and declining a simulated call in Google Phone,
-including with the screen locked. To see message text there without a
-companion association, the emulator needed
-`adb shell appops set com.lithus.app RECEIVE_SENSITIVE_NOTIFICATIONS allow`;
-before that, Android hid an ordinary SMS. Other messaging, dialer, and calling
-apps are untested. Unredacted OTP delivery on Android 15+ through a companion
-association is not verified on an emulator or device.
+The debug APK was built on Linux and installed and opened on an Android 15
+(API 35) emulator. An injected SMS generated a Google Messages notification that
+Android redacted before association. After approving a second emulator as the
+Bluetooth companion and toggling Notification Access, a fresh SMS notification
+reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
+Mac Bluetooth pairing have not been verified.
+
+Replying to an SMS in Google Messages and declining a simulated call in Google
+Phone, including with the screen locked, were also verified only on an Android 15
+emulator. Other messaging, dialer, and calling apps are untested.
 
 ## Try pairing and forwarding
 
