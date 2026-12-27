@@ -28,6 +28,7 @@ object LithusRelayClient {
     private val handler = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
     private val listeners = mutableSetOf<(ConnectionState) -> Unit>()
+    private val sentIcons = mutableSetOf<String>()
     private val replies = mutableMapOf<String, (String) -> Unit>()
     var inbox: ((JSONObject) -> Unit)? = null
     private var target: Target? = null
@@ -115,6 +116,21 @@ object LithusRelayClient {
             .put("callId", callId)
         val message = JSONObject().put("type", "notification").put("payload", payload)
         return send(message)
+    }
+
+    fun hasSentIcon(packageName: String): Boolean = packageName in sentIcons
+
+    fun canSendIcon(packageName: String): Boolean =
+        state == ConnectionState.CONNECTED && !hasSentIcon(packageName) &&
+            socket?.let { it.queueSize() < MAX_PENDING_BYTES } == true
+
+    fun sendAppIcon(packageName: String, pngBase64: String): Boolean {
+        if (!canSendIcon(packageName)) return false
+        val message = JSONObject().put("type", "app_icon").put("packageName", packageName)
+            .put("mime", "image/png").put("data", pngBase64)
+        if (!send(message)) return false
+        sentIcons.add(packageName)
+        return true
     }
 
     fun sendClosed(id: String) {
@@ -251,6 +267,7 @@ object LithusRelayClient {
         proofSent = false
         sent = 0
         received = 0
+        sentIcons.clear()
         val previous = socket
         socket = null
         previous?.cancel()

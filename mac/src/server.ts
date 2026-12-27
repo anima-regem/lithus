@@ -11,6 +11,7 @@ import { classifyNotification, type IncomingNotification } from "./classifier.js
 import { defaultConfigDir, getLanIp, loadConfig, regenerateKey, saveConfig, type Settings } from "./config.js";
 import { decodeBase64, open, seal, validProof } from "./crypto.js";
 import { loadIdentity } from "./identity.js";
+import { createIconStore, validIconPackage } from "./icons.js";
 import { createNotifier, type DisplayNotification, type Notifier } from "./notifier.js";
 import {
   chunkSize, createClipboard, Delivery, IncomingFile, maxTextLength, openLink, safeFileName, webLink,
@@ -57,7 +58,7 @@ interface CommandResult {
   reason?: unknown;
 }
 
-type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
+type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean; iconUrl: string };
 const limit = 32 * 1024;
 const phoneLimit = 1024 * 1024;
 const replayWindow = 60_000;
@@ -154,6 +155,7 @@ export function createLithusServer({
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
   const identity = loadIdentity(configDir);
+  const icons = createIconStore(configDir);
   let keyBytes = Buffer.from(config.key, "base64url");
   const listeningPort = port ?? config.port;
   const feed: FeedEntry[] = [];
@@ -360,8 +362,10 @@ export function createLithusServer({
   function ingest(input: IncomingNotification): FeedEntry {
     const currentSettings = settings();
     const muted = currentSettings.mutedApps.includes(input.packageName);
+    const packagePath = encodeURIComponent(Buffer.from(input.packageName).toString("utf8"));
+    const iconUrl = `/api/icons/${packagePath}?${new URLSearchParams({ name: input.appName })}`;
     const entry: FeedEntry = {
-      ...input, ...classifyNotification(input), id: randomUUID(), timestamp: input.timestamp ?? Date.now(), muted,
+      ...input, ...classifyNotification(input), id: randomUUID(), timestamp: input.timestamp ?? Date.now(), muted, iconUrl,
     };
     if (!muted && entry.otpCode && currentSettings.autoCopyOtp && stopWatching) echoes.add(entry.otpCode);
     feed.unshift(entry);
@@ -455,11 +459,24 @@ export function createLithusServer({
     if (lan ? route !== "POST /api/notify" : !isLocal(request) || route === "POST /api/notify") {
       throw new RequestError(403, "Use the TLS LAN listener for ingestion and the local listener for administration");
     }
+    if (request.method === "GET" && (url.pathname === "/api/icons" || url.pathname.startsWith("/api/icons/"))) {
+      let packageName: string;
+      try {
+        packageName = decodeURIComponent(url.pathname.slice("/api/icons/".length));
+      } catch {
+        throw new RequestError(400, "Invalid package name");
+      }
+      if (!validIconPackage(packageName)) throw new RequestError(400, "Invalid package name");
+      const icon = icons.resolve(packageName, url.searchParams.get("name") ?? undefined);
+      response.writeHead(200, { "Content-Type": icon.mime });
+      response.end(icon.body);
+      return;
+    }
     switch (route) {
       case "GET /":
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
           "Referrer-Policy": "no-referrer",
         });
         response.end(dashboard);
@@ -724,6 +741,10 @@ export function createLithusServer({
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
             else if (plaintext.type === "notification") {
               receive(client, parseNotification(plaintext.payload), plaintext.payload);
+            } else if (plaintext.type === "app_icon") {
+              const { packageName, mime, data } = plaintext;
+              if (!icons.save(packageName, mime, data)) throw new Error("Invalid app icon");
+              broadcast({ type: "app_icon", packageName });
             } else if (plaintext.type === "hello" && isId(plaintext.deviceId)) {
               devices.get(client)!.phoneId ??= plaintext.deviceId;
             } else if (plaintext.type === "closed" && isId(plaintext.id)) {

@@ -44,7 +44,9 @@ class LithusNotificationListener : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
         val appName = resolveAppName(sbn.packageName)
         val replyId = replyAction(notification)?.let { register(sbn, conversationIdentity(notification), call = false).id }
-        LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime, replyId = replyId)
+        if (LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime, replyId = replyId)) {
+            forwardAppIcon(sbn)
+        }
     }
 
     // Incoming calls are ongoing notifications and are reposted while ringing, so send each one once.
@@ -59,7 +61,23 @@ class LithusNotificationListener : NotificationListenerService() {
         val sent = LithusRelayClient.sendNotification(
             appName, sbn.packageName, title, text, sbn.postTime, callId = registration.id,
         )
-        if (!sent) registry.remove(sbn.key)
+        if (sent) forwardAppIcon(sbn) else registry.remove(sbn.key)
+    }
+
+    private fun forwardAppIcon(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName
+        if (!LithusRelayClient.canSendIcon(packageName)) return
+        try {
+            val drawable = try {
+                packageManager.getApplicationIcon(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+                sbn.notification.smallIcon?.loadDrawable(this)
+            } ?: return
+            val icon = AppIconEncoder.encode(drawable) ?: return
+            LithusRelayClient.sendAppIcon(packageName, icon)
+        } catch (_: Exception) {
+            // Icon delivery is optional; the notification was already forwarded.
+        }
     }
 
     private fun register(sbn: StatusBarNotification, identity: String, call: Boolean): ActionRegistry.Registration =
