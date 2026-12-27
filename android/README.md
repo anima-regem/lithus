@@ -80,9 +80,9 @@ association is unavailable, OTPs may still be redacted.
 To check replies and declines, send the phone a message and reply from the
 dashboard, then call it and click **Decline call**.
 
-The Android app sends new notifications only while connected. Apart from incoming calls, it skips ongoing
+Notifications posted while the Mac is unreachable are queued and delivered
+later (see [Battery](../README.md#battery)). Apart from incoming calls, the app skips ongoing
 notifications, foreground-service notifications, group summaries, and
-notifications from Lithus itself. Lithus does not store or backfill notifications
-while offline. See the [root README](../README.md) for the protocol and
+notifications from Lithus itself. See the [root README](../README.md) for the protocol and
 local-network limitations. Android checks the Mac certificate pin before
 sending any application data and never falls back to a cleartext connection.

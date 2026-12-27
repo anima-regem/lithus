@@ -62,6 +62,7 @@ type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: b
 const limit = 32 * 1024;
 const phoneLimit = 1024 * 1024;
 const replayWindow = 60_000;
+const staleAfter = 10 * 60_000;
 const maxReplyLength = 1000;
 const unconfirmed = "The phone did not confirm. Check the phone before trying again.";
 const version: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
@@ -167,6 +168,8 @@ export function createLithusServer({
   const dashboards = new WebSocketServer({ noServer: true, maxPayload: limit });
   const phones = new WebSocketServer({ noServer: true, maxPayload: phoneLimit });
   const seenNonces = new Map<string, number>();
+  const seenIds = new Set<string>();
+  const iconsReceived = new Set<string>();
   let qrCache: { uri: string; svg: Promise<string> } | undefined;
   let closing = false;
   appSharing.onWindowsChange((windows) => broadcast({ type: "app_windows", payload: windows }));
@@ -359,8 +362,9 @@ export function createLithusServer({
     }
   }
 
-  function ingest(input: IncomingNotification): FeedEntry {
-    const currentSettings = settings();
+  function ingest(input: IncomingNotification, stale = false): FeedEntry {
+    // A code delivered late must not replace whatever is on the clipboard now.
+    const currentSettings = stale ? { ...settings(), autoCopyOtp: false } : settings();
     const muted = currentSettings.mutedApps.includes(input.packageName);
     const packagePath = encodeURIComponent(Buffer.from(input.packageName).toString("utf8"));
     const iconUrl = `/api/icons/${packagePath}?${new URLSearchParams({ name: input.appName })}`;
@@ -387,7 +391,7 @@ export function createLithusServer({
     broadcast({ type: "closed", id });
   }
 
-  function receive(socket: WebSocket, input: IncomingNotification, payload: unknown): void {
+  function receive(socket: WebSocket, input: IncomingNotification, payload: unknown, stale: boolean): void {
     const { replyId, callId } = payload as Record<string, unknown>;
     const kind: ActionKind | undefined = isId(callId) ? "callId" : isId(replyId) ? "replyId" : undefined;
     if (kind) {
@@ -397,7 +401,7 @@ export function createLithusServer({
       if (actions.size > 500) closeAction(actions.keys().next().value!);
       input[kind] = id;
     }
-    ingest(input);
+    ingest(input, stale);
   }
 
   async function command(kind: ActionKind, id: unknown, message: object): Promise<void> {
@@ -735,15 +739,28 @@ export function createLithusServer({
             client.close(4003, "Invalid encrypted frame");
             return;
           }
-          const invalid = () => sendEncrypted({ type: "error", error: "Invalid device message" });
+          const id = isRecord(plaintext) && typeof plaintext.id === "string" && plaintext.id.length <= 64
+            ? plaintext.id : undefined;
+          const invalid = () => sendEncrypted({ type: "error", error: "Invalid device message", id });
           try {
             if (!isRecord(plaintext)) throw new Error("Expected JSON object");
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
             else if (plaintext.type === "notification") {
-              receive(client, parseNotification(plaintext.payload), plaintext.payload);
+              // The phone resends until acknowledged, so the same id can arrive twice.
+              const notification = parseNotification(plaintext.payload);
+              if (id === undefined || !seenIds.has(id)) {
+                receive(client, notification, plaintext.payload,
+                  typeof plaintext.ageMs === "number" && plaintext.ageMs > staleAfter);
+              }
+              if (id !== undefined) {
+                seenIds.add(id);
+                if (seenIds.size > 1000) seenIds.delete(seenIds.values().next().value!);
+                sendEncrypted({ type: "ack", id, needIcon: !iconsReceived.has(notification.packageName) || undefined });
+              }
             } else if (plaintext.type === "app_icon") {
               const { packageName, mime, data } = plaintext;
               if (!icons.save(packageName, mime, data)) throw new Error("Invalid app icon");
+              iconsReceived.add(packageName as string);
               broadcast({ type: "app_icon", packageName });
             } else if (plaintext.type === "hello" && isId(plaintext.deviceId)) {
               devices.get(client)!.phoneId ??= plaintext.deviceId;
