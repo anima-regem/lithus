@@ -7,6 +7,15 @@ import XCTest
 
 final class LithusAppTests: XCTestCase {
     @MainActor
+    func testMenuBarPreviewRedactsOTPsAndPreservesOtherPreviews() {
+        XCTAssertEqual(MenuBarPopoverView.preview(title: "Code: 123456", text: "Use 123456", otpCode: "123456"),
+                       "One-time code received")
+        XCTAssertEqual(MenuBarPopoverView.preview(title: "Hello", text: "World", otpCode: nil), "Hello")
+        XCTAssertEqual(MenuBarPopoverView.preview(title: "", text: "World", otpCode: nil), "World")
+        XCTAssertEqual(MenuBarPopoverView.preview(title: "", text: "", otpCode: nil), "New notification")
+    }
+
+    @MainActor
     func testExternalRelayUsesConfiguredLoopbackPort() async throws {
         let relay = RelaySupervisor(environment: ["DASHBOARD_PORT": "9876", "LITHUS_EXTERNAL_RELAY": "1"])
         try relay.start()

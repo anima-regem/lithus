@@ -67,7 +67,7 @@ struct MenuBarPopoverView: View {
             AppIconView(packageName: entry.packageName, appName: entry.appName)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.appName).font(GlassTheme.metadata.weight(.semibold))
-                Text(entry.title.isEmpty ? (entry.text.isEmpty ? "New notification" : entry.text) : entry.title)
+                Text(Self.preview(title: entry.title, text: entry.text, otpCode: entry.otpCode))
                     .font(GlassTheme.metadata).lineLimit(1)
                 Text(Date(timeIntervalSince1970: Double(entry.timestamp) / 1000), style: .relative)
                     .font(GlassTheme.timestamp).foregroundStyle(GlassTheme.secondaryText)
@@ -83,5 +83,11 @@ struct MenuBarPopoverView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func preview(title: String, text: String, otpCode: String?) -> String {
+        if otpCode != nil { return "One-time code received" }
+        if !title.isEmpty { return title }
+        return text.isEmpty ? "New notification" : text
     }
 }
