@@ -19,14 +19,17 @@ import android.text.format.DateFormat
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.TextViewCompat
 import com.lithus.app.databinding.ActivityMainBinding
@@ -39,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private val companionManager by lazy { LithusCompanionManager(this) }
     private var connected = false
     private var associationPending = false
+    private var shownPaired: Boolean? = null
+    private val largeText get() = resources.configuration.fontScale > 1.15f
     private val manualOpen get() = binding.manualPanel.visibility == View.VISIBLE
     private val linkOpen get() = binding.linkPanel.visibility == View.VISIBLE
     private val associationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -70,9 +75,12 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(binding.root)
-        binding.header.background = GlassDrawable(this)
-        binding.macPanel.background = GlassDrawable(this)
-        if (resources.configuration.fontScale > 1.15f) stackSendActions()
+        window.setBackgroundDrawable(Backdrop(this))
+        glaze(
+            binding.header, binding.macPanel, binding.sendCard, binding.forwardCard,
+            binding.permissionsCard, binding.pairCard, binding.lastCard,
+        )
+        if (largeText) listOf(binding.macRow, binding.sendActions, binding.lastRow).forEach(::stack)
         showDisclosure(
             savedInstanceState?.getBoolean(MANUAL_OPEN) == true,
             savedInstanceState?.getBoolean(LINK_OPEN) == true,
@@ -119,8 +127,8 @@ class MainActivity : AppCompatActivity() {
         binding.scanQrCode.setOnClickListener { scanQrCode() }
         binding.usePairingUri.setOnClickListener { loadPairingUri(binding.pairingUriInput.text.toString()) }
         binding.connectButton.setOnClickListener { toggleConnection() }
-        binding.sendTestOtp.setOnClickListener { sendTest("otp") }
-        binding.sendTestCall.setOnClickListener { sendTest("missed_call") }
+        binding.manualConnect.setOnClickListener { toggleConnection() }
+        binding.sendTest.setOnClickListener(::chooseTest)
         binding.sendClipboard.setOnClickListener { startActivity(Intent(this, ClipboardActivity::class.java)) }
         setUpTileButton()
         if (savedInstanceState == null) handlePairingIntent(intent)
@@ -139,7 +147,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         val granted = packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
         binding.accessStatus.setText(if (granted) R.string.access_granted else R.string.access_missing)
-        binding.grantAccess.visibility = if (granted) View.GONE else View.VISIBLE
+        binding.accessStatus.isVisible = granted
+        binding.grantAccess.isVisible = !granted
+        binding.accessHint.isVisible = !granted
         showAssociation()
     }
 
@@ -167,17 +177,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadPairingUri(uri: String) {
         if (config.connectionRequested) {
-            binding.pairingFeedback.setText(R.string.disconnect_first)
+            binding.pairingFeedback.say(R.string.disconnect_first)
             return
         }
         val pairing = parsePairingUri(uri)
         if (pairing == null) {
-            binding.pairingFeedback.setText(R.string.invalid_pairing_uri)
+            binding.pairingFeedback.say(R.string.invalid_pairing_uri)
             showDisclosure(true, linkOpen)
             return
         }
         showPairing(pairing)
-        binding.pairingFeedback.setText(R.string.pairing_loaded)
+        binding.pairingFeedback.say(R.string.pairing_loaded)
+        // Before the first pairing, Connect lives with the manual fields.
+        if (config.pairing == null) showDisclosure(true, linkOpen)
     }
 
     private fun showPairing(pairing: PairingInfo) {
@@ -189,7 +201,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scanQrCode() {
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        if (config.connectionRequested) {
+            binding.pairingFeedback.say(R.string.disconnect_first)
+        } else if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             showCameraMessage(R.string.camera_unavailable)
         } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             openScanner()
@@ -212,7 +226,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        binding.pairingFeedback.text = ""
+        binding.pairingFeedback.say(null)
         LithusRelayClient.refresh(this, config)
     }
 
@@ -227,20 +241,20 @@ class MainActivity : AppCompatActivity() {
                 binding.pinInput.text.toString(),
             )
             if (pairing == null) {
-                binding.pairingFeedback.setText(R.string.invalid_pairing_details)
+                binding.pairingFeedback.say(R.string.invalid_pairing_details)
                 showDisclosure(true, linkOpen)
                 return
             }
             connect(pairing)
             return
         }
-        binding.pairingFeedback.text = ""
+        binding.pairingFeedback.say(null)
         LithusRelayClient.refresh(this, config)
     }
 
     private fun setUpTileButton() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            binding.addTile.visibility = View.GONE
+            binding.addTile.isVisible = false
             return
         }
         binding.addTile.setOnClickListener {
@@ -257,10 +271,10 @@ class MainActivity : AppCompatActivity() {
         connected = state == ConnectionState.CONNECTED
         val requested = config.connectionRequested
         binding.connectButton.setText(if (requested) R.string.disconnect else R.string.connect)
+        binding.manualConnect.isVisible = !requested
         listOf(
             binding.pairingUriInput, binding.hostInput, binding.portInput,
             binding.keyInput, binding.pinInput, binding.deviceNameInput, binding.usePairingUri,
-            binding.scanQrCode,
         ).forEach { it.isEnabled = !requested }
         binding.connectionStatus.setText(when (state) {
             ConnectionState.DISCONNECTED -> R.string.connection_disconnected
@@ -269,8 +283,7 @@ class MainActivity : AppCompatActivity() {
             ConnectionState.RETRYING -> R.string.connection_retrying
             ConnectionState.REJECTED -> R.string.connection_rejected
         })
-        binding.sendTestOtp.isEnabled = connected
-        binding.sendTestCall.isEnabled = connected
+        binding.sendTest.isEnabled = connected
         binding.statusCapsule.setText(when (state) {
             ConnectionState.DISCONNECTED -> R.string.capsule_disconnected
             ConnectionState.CONNECTING -> R.string.capsule_connecting
@@ -287,20 +300,52 @@ class MainActivity : AppCompatActivity() {
             binding.statusCapsule, ColorStateList.valueOf(ContextCompat.getColor(this, dot)),
         )
         val pairing = config.pairing
-        binding.macAddress.visibility = if (pairing == null) View.GONE else View.VISIBLE
+        binding.macAddress.isVisible = pairing != null
         if (pairing != null) binding.macAddress.text = getString(R.string.mac_address, pairing.host, pairing.port)
+        showPaired(pairing != null)
         showAssociation()
     }
 
-    /** Side by side, the send buttons break their labels mid-word at large text sizes. */
-    private fun stackSendActions() {
-        binding.sendActions.orientation = LinearLayout.VERTICAL
-        binding.sendActions.children.forEach { button ->
-            button.updateLayoutParams<LinearLayout.LayoutParams> {
+    /** A paired phone gets the one-page summary; until then pairing comes first and everything is explained. */
+    private fun showPaired(paired: Boolean) {
+        binding.macPanel.isVisible = paired
+        binding.lastCard.isVisible = paired
+        binding.sendHint.isVisible = !paired
+        binding.forwardingDetail.isVisible = !paired || !config.enabled
+        binding.pairDetail.setText(if (paired) R.string.pair_detail_paired else R.string.pair_detail)
+        if (shownPaired == paired) return
+        if (shownPaired == false) showDisclosure(false, linkOpen)
+        shownPaired = paired
+        val column = binding.column
+        column.removeView(binding.pairCard)
+        val after = if (paired) binding.permissionsCard else binding.header
+        column.addView(binding.pairCard, column.indexOfChild(after) + 1)
+        if (paired && !largeText) unstack(binding.pairRow) else stack(binding.pairRow)
+    }
+
+    /** Side by side, labels break mid-word at large text sizes, so a row turns into a column. */
+    private fun stack(row: LinearLayout) {
+        row.orientation = LinearLayout.VERTICAL
+        row.children.forEachIndexed { index, child ->
+            child.updateLayoutParams<LinearLayout.LayoutParams> {
                 width = LinearLayout.LayoutParams.MATCH_PARENT
                 weight = 0f
                 marginStart = 0
+                if (index > 0) topMargin = 0
             }
+        }
+    }
+
+    private fun unstack(row: LinearLayout) {
+        row.orientation = LinearLayout.HORIZONTAL
+        val (text, button) = row.children.toList()
+        text.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = 0
+            weight = 1f
+        }
+        button.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = LinearLayout.LayoutParams.WRAP_CONTENT
+            marginStart = resources.getDimensionPixelSize(R.dimen.lithus_gap)
         }
     }
 
@@ -312,6 +357,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showForwarding(enabled: Boolean) {
         binding.forwardingState.setText(if (enabled) R.string.forwarding_on else R.string.forwarding_off)
+        binding.forwardingDetail.isVisible = config.pairing == null || !enabled
     }
 
     private fun showLastForwarded() {
@@ -361,14 +407,14 @@ class MainActivity : AppCompatActivity() {
     private fun startAssociation() {
         if (companionManager.state(connected, associationPending) != CompanionAssociationState.READY) return
         associationPending = true
-        binding.associationFeedback.text = ""
+        binding.associationFeedback.say(null)
         showAssociation()
         companionManager.associate(associationLauncher, { !isFinishing && !isDestroyed }, ::finishAssociation)
     }
 
     private fun finishAssociation(success: Boolean) {
         associationPending = false
-        binding.associationFeedback.setText(
+        binding.associationFeedback.say(
             if (success) R.string.association_refresh_access else R.string.association_incomplete,
         )
         showAssociation()
@@ -376,25 +422,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAssociation() {
         val state = companionManager.state(connected, associationPending)
-        binding.associationStatus.setText(when (state) {
+        val status = when (state) {
             CompanionAssociationState.NOT_REQUIRED -> R.string.association_not_required
             CompanionAssociationState.UNAVAILABLE -> R.string.association_unavailable
             CompanionAssociationState.ASSOCIATED -> R.string.association_active
+            else -> null
+        }
+        val hint = when (state) {
+            CompanionAssociationState.UNAVAILABLE -> R.string.association_unavailable_hint
             CompanionAssociationState.AWAITING_APPROVAL -> R.string.association_pending
             CompanionAssociationState.CONNECT_FIRST -> R.string.association_connect_first
             CompanionAssociationState.READY -> R.string.association_missing
-        })
+            else -> null
+        }
+        binding.associationStatus.say(status)
+        binding.associationHint.say(hint)
         binding.associateMac.isEnabled = state == CompanionAssociationState.READY
-        val actionable = state == CompanionAssociationState.READY ||
-            state == CompanionAssociationState.CONNECT_FIRST || state == CompanionAssociationState.AWAITING_APPROVAL
-        binding.associateMac.visibility = if (actionable) View.VISIBLE else View.GONE
-        binding.associationInstructions.visibility = binding.associateMac.visibility
+        binding.associateMac.isVisible = status == null
     }
 
-    private fun sendTest(type: String) {
-        binding.testFeedback.setText(
+    private fun TextView.say(message: Int?) {
+        if (message == null) text = "" else setText(message)
+        isVisible = message != null
+    }
+
+    private fun chooseTest(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            menu.add(R.string.send_test_otp).setOnMenuItemClickListener { sendTest("otp") }
+            menu.add(R.string.send_test_call).setOnMenuItemClickListener { sendTest("missed_call") }
+        }.show()
+    }
+
+    private fun sendTest(type: String): Boolean {
+        binding.testFeedback.say(
             if (LithusRelayClient.sendTestNotification(type)) R.string.test_sent else R.string.test_not_sent,
         )
+        return true
     }
 
     private companion object {

@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="lithus_canvas">#192D42</color>
-    <color name="lithus_canvas_haze">#31566E</color>
-    <color name="lithus_canvas_end">#10263D</color>
     <color name="lithus_surface">#21364B</color>
     <color name="lithus_well">#2C4358</color>
-    <color name="lithus_glass">#C71F344A</color>
-    <color name="lithus_rim_top">#38FFFFFF</color>
-    <color name="lithus_rim_bottom">#2B94B8D3</color>
+    <color name="lithus_glass">#80182C44</color>
+    <color name="lithus_rim_top">#73FFFFFF</color>
+    <color name="lithus_rim_bottom">#2E94B8D3</color>
     <color name="lithus_divider">#29D1EDFF</color>
     <color name="lithus_outline">#7FA0BA</color>
     <color name="lithus_text">#F0F7FD</color>
@@ -19,5 +16,18 @@
     <color name="lithus_danger">#FFC0CC</color>
     <color name="lithus_thumb_outline">#3D6785</color>
     <color name="lithus_pressed">#26F0F7FD</color>
+    <color name="lithus_sheen">#0DFFFFFF</color>
+    <color name="lithus_pill">#1AFFFFFF</color>
+    <color name="lithus_sky_top">#12253D</color>
+    <color name="lithus_sky_mid">#3D5F7A</color>
+    <color name="lithus_sky_low">#1B3A55</color>
+    <color name="lithus_sun">#FF4F7085</color>
+    <color name="lithus_water_top">#4C7189</color>
+    <color name="lithus_water_low">#16324A</color>
+    <color name="lithus_far">#547084</color>
+    <color name="lithus_shore">#3A6C80</color>
+    <color name="lithus_land">#285570</color>
+    <color name="lithus_reef">#0D2036</color>
+    <color name="lithus_foam">#FF4F6F84</color>
     <bool name="lithus_light_bars">false</bool>
 </resources>
