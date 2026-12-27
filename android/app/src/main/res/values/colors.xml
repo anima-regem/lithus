@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lithus_surface">#F4F9FC</color>
+    <color name="lithus_well">#E2EFF4</color>
+    <color name="lithus_glass">#8FF4FAFD</color>
+    <color name="lithus_rim_top">#F2FFFFFF</color>
+    <color name="lithus_rim_bottom">#596F93A8</color>
+    <color name="lithus_divider">#2627465C</color>
+    <color name="lithus_outline">#5F7F93</color>
+    <color name="lithus_text">#14283D</color>
+    <color name="lithus_text_secondary">#40586C</color>
+    <color name="lithus_focus">#176E9D</color>
+    <color name="lithus_primary">#17628B</color>
+    <color name="lithus_on_primary">#FFFFFF</color>
+    <color name="lithus_connected">#226746</color>
+    <color name="lithus_danger">#9B243C</color>
+    <color name="lithus_thumb_outline">#00000000</color>
+    <color name="lithus_pressed">#2614283D</color>
+    <color name="lithus_sheen">#59FFFFFF</color>
+    <color name="lithus_pill">#73FFFFFF</color>
+    <color name="lithus_sky_top">#DAEDF6</color>
+    <color name="lithus_sky_mid">#F7EDD9</color>
+    <color name="lithus_sky_low">#C4E0E6</color>
+    <color name="lithus_sun">#FFFBE3BC</color>
+    <color name="lithus_water_top">#F4EBDA</color>
+    <color name="lithus_water_low">#89BBC7</color>
+    <color name="lithus_far">#98BAC2</color>
+    <color name="lithus_shore">#92B9C3</color>
+    <color name="lithus_land">#94BABE</color>
+    <color name="lithus_reef">#93BAC2</color>
+    <color name="lithus_foam">#FFF7EDD9</color>
+    <bool name="lithus_light_bars">true</bool>
+</resources>

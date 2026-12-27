@@ -27,6 +27,8 @@ class QrScannerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityQrScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        window.setBackgroundDrawable(Backdrop(this))
+        glaze(binding.scanHeader)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val padding = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
