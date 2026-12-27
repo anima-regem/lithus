@@ -83,6 +83,7 @@ async function fixture(t: TestContext) {
   const outputs = {
     devices: `${serial} device model:sdk_gphone64_arm64 transport_id:2\n`,
     app: "package:com.lithus.app uid:10173\n",
+    allUsers: undefined as string | Error | undefined,
     reset: "Battery stats reset.\n",
     charged: report,
   };
@@ -95,8 +96,17 @@ async function fixture(t: TestContext) {
       assert.equal(args[0], "-s");
       assert.equal(args[2], "shell");
       if (args[3] === "getprop") return args[1] === "other-device" ? "other_device_id" : "same_device_id";
-      if (args[3] === "pm") return outputs.app;
+      if (args[3] === "pm") {
+        if (args.includes("all")) {
+          if (outputs.allUsers instanceof Error) throw outputs.allUsers;
+          return outputs.allUsers ?? outputs.app;
+        }
+        return outputs.app;
+      }
       if (args[5] === "--reset") return outputs.reset;
+      if (args[5] === "--charged" && args[6] === "com.lithus.app" && outputs.allUsers === "package:com.lithus.app uid:1010195") {
+        return "Unknown package: com.lithus.app\n";
+      }
       if (args[5] === "--charged") return outputs.charged;
       throw new Error("Unexpected ADB command");
     },
@@ -114,7 +124,7 @@ test("persists start, retry, and reading across restarts without modifying pairi
   });
   assert.deepEqual(calls.slice(0, 5), [
     ["devices", "-l"],
-    ["-s", serial, "shell", "pm", "list", "packages", "-U", "--user", "0", "com.lithus.app"],
+    ["-s", serial, "shell", "pm", "list", "packages", "-U", "--user", "all", "com.lithus.app"],
     ["-s", serial, "shell", "getprop", "ro.serialno"],
     ["-s", serial, "shell", "dumpsys", "batterystats", "--reset"],
     ["-s", serial, "shell", "dumpsys", "batterystats", "--charged", "com.lithus.app"],
@@ -194,4 +204,41 @@ test("status preserves empty state and reports when ADB is unavailable", async (
     runner: { async execFile() { throw new Error("ADB unavailable"); } },
   });
   assert.deepEqual(await monitor.getStatus(), { adbAvailable: false, devices: [], session: null, lastResult: null });
+});
+
+test("reads Lithus in a secondary profile when filtered batterystats cannot resolve it", async (t) => {
+  const { create, outputs, calls } = await fixture(t);
+  outputs.app = "";
+  outputs.allUsers = "package:com.lithus.app uid:1010195";
+  outputs.charged = report.replace("u0a173", "u10a195");
+  const controller = create();
+  await controller.start(serial);
+  const { result } = await controller.measure();
+  assert.equal(result.status, "ok");
+  assert.equal(result.uid, "u10a195");
+  assert.equal(result.estimatedMah, 20.3);
+  assert.deepEqual(calls.at(-1), ["-s", serial, "shell", "dumpsys", "batterystats", "--charged"]);
+});
+
+test("reads all installed Lithus UIDs rather than attributing usage to unrelated apps", async (t) => {
+  const { create, outputs } = await fixture(t);
+  outputs.allUsers = "package:com.lithus.app uid:10173,1010195";
+  outputs.charged = report.replace("    UID u0a174", "    UID u10a195: 3.2\n    UID u0a174");
+  const controller = create();
+  await controller.start(serial);
+  const { result } = await controller.measure();
+  assert.equal(result.status, "ok");
+  assert.equal(result.uid, "u0a173, u10a195");
+  assert.equal(result.estimatedMah, 23.5);
+});
+
+test("falls back to the default package query when all-user listing is unsupported", async (t) => {
+  const { create, outputs, calls } = await fixture(t);
+  for (const failure of [new Error("Command failed"), "Error: Unsupported user all"]) {
+    outputs.allUsers = failure;
+    const controller = create();
+    await controller.start(serial);
+    assert.equal((await controller.measure()).result.status, "ok");
+  }
+  assert.ok(calls.some((args) => args.slice(3).join(" ") === "pm list packages -U com.lithus.app"));
 });

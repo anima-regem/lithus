@@ -7,6 +7,7 @@ import { parseDevices, validateSerial, type AdbDevice, type AppSharingRunner } f
 
 const packageName = "com.lithus.app";
 const charged = ["dumpsys", "batterystats", "--charged", packageName];
+const unknownPackage = /^[ \t]*Unknown package:[ \t]+com\.lithus\.app[ \t]*\r?$/m;
 const dayMs = 86_400_000;
 const defaultMinimum = 15 * 60_000;
 const exec = promisify(execFile);
@@ -59,10 +60,12 @@ function number(value: string | undefined): number | undefined {
 }
 
 export function parseBatteryStats(output: string, {
-  appInstalled, uid, startClockTime: initialClock, mayResetOnUnplug = false, minDurationMs = defaultMinimum,
+  appInstalled, uid, uids = uid === undefined ? [] : [uid], startClockTime: initialClock,
+  mayResetOnUnplug = false, minDurationMs = defaultMinimum,
 }: {
   appInstalled?: boolean;
   uid?: number;
+  uids?: number[];
   startClockTime?: string;
   mayResetOnUnplug?: boolean;
   minDurationMs?: number;
@@ -76,10 +79,14 @@ export function parseBatteryStats(output: string, {
   const onBattery = /\bcurrently on battery:[ \t]+(true|false)\b/m.exec(output)?.[1];
 
   let capacityMah: number | undefined;
-  let estimatedMah: number | undefined;
-  let readingUid = uid?.toString();
-  const formattedUid = uid !== undefined && uid % 100_000 >= 10_000
-    ? `u${Math.floor(uid / 100_000)}a${uid % 100_000 - 10_000}` : undefined;
+  const consumers = new Map(uids.map((uid) => [uid.toString(), uid]));
+  for (const uid of uids) {
+    if (uid >= 10_000) {
+      const appId = uid % 100_000;
+      consumers.set(`u${Math.floor(uid / 100_000)}${appId >= 10_000 ? `a${appId - 10_000}` : `s${appId}`}`, uid);
+    }
+  }
+  const estimates = new Map<number, { label: string; mah?: number }>();
   let powerIndent: number | undefined;
   for (const line of output.split(/\r?\n/)) {
     const content = line.trim();
@@ -91,16 +98,20 @@ export function parseBatteryStats(output: string, {
       const indent = line.length - line.trimStart().length;
       if (!content || indent < powerIndent || (indent === powerIndent && !capacity && !consumer)) break;
       if (capacity) capacityMah = number(capacity[1]);
-      if (consumer && uid !== undefined && (consumer[1] === uid.toString() || consumer[1] === formattedUid)) {
-        readingUid = consumer[1];
-        estimatedMah = number(consumer[2]);
+      if (consumer) {
+        const uid = consumers.get(consumer[1]);
+        if (uid !== undefined) estimates.set(uid, { label: consumer[1], mah: number(consumer[2]) });
       }
     }
   }
 
-  const raw = { estimatedMah, capacityMah, timeOnBatteryMs, uid: readingUid, startClockTime, minDurationMs,
+  const values = [...estimates.values()];
+  const estimatedMah = values.length && values.every(({ mah }) => mah !== undefined && mah >= 0)
+    ? values.reduce((sum, { mah }) => sum + (mah ?? 0), 0) : undefined;
+  const raw = { estimatedMah, capacityMah, timeOnBatteryMs,
+    uid: uids.map((uid) => estimates.get(uid)?.label ?? uid.toString()).join(", ") || undefined, startClockTime, minDurationMs,
     currentlyOnBattery: onBattery === undefined ? undefined : onBattery === "true" };
-  if (appInstalled === false || /^[ \t]*Unknown package:[ \t]+com\.lithus\.app[ \t]*\r?$/m.test(output)) {
+  if (appInstalled === false || (appInstalled === undefined && unknownPackage.test(output))) {
     return { ...raw, status: "missing_app", reason: "Lithus is not installed on this Android device." };
   }
   if (timeOnBatteryMs === 0 || (initialClock && startClockTime &&
@@ -180,13 +191,30 @@ export function createBatteryMonitor({
   const shell = (serial: string, args: string[]) => adb(["-s", serial, "shell", ...args],
     "ADB could not read phone battery stats. Reconnect the phone and authorize Android debugging.");
   async function app(serial: string) {
-    const output = await shell(serial, ["pm", "list", "packages", "-U", "--user", "0", packageName]);
-    const line = /^package:com\.lithus\.app(?=[ \t\r\n]|$)([^\r\n]*)/m.exec(output);
-    const uid = /\buid:(\d+)\b/.exec(line?.[1] ?? "")?.[1];
-    if (!line && output.trim() && !output.trimStart().startsWith("package:")) {
-      throw new BatteryError(503, "ADB could not check whether Lithus is installed.");
+    const args = ["pm", "list", "packages", "-U"];
+    async function packages(user: string[]) {
+      const output = (await shell(serial, [...args, ...user, packageName])).trim();
+      if (output && !output.startsWith("package:")) {
+        throw new BatteryError(503, "ADB could not check whether Lithus is installed.");
+      }
+      const lines = [...output.matchAll(/^package:com\.lithus\.app(?=[ \t\r\n]|$)([^\r\n]*)/gm)];
+      const uids = lines.flatMap(([, suffix]) => /\buid:(\d+(?:,\d+)*)\b/.exec(suffix)?.[1].split(",").map(Number) ?? []);
+      return { appInstalled: lines.length > 0, uids: [...new Set(uids)] };
     }
-    return { appInstalled: !!line, uid: uid === undefined ? undefined : Number(uid) };
+    try {
+      return await packages(["--user", "all"]);
+    } catch {
+      return packages([]);
+    }
+  }
+
+  async function readStats(serial: string, uids: number[]) {
+    const output = await shell(serial, charged);
+    // The filter resolves the package in the shell user's profile, but the power table covers all UIDs.
+    if (unknownPackage.test(output) && uids.some((uid) => uid >= 100_000)) {
+      return shell(serial, charged.slice(0, -1));
+    }
+    return output;
   }
 
   return {
@@ -206,12 +234,13 @@ export function createBatteryMonitor({
         if (!(await list()).some((device) => device.serial === serial && device.state === "device")) {
           throw new BatteryError(404, "Choose a connected Android device that has authorized debugging.");
         }
-        if (!(await app(serial)).appInstalled) throw new BatteryError(404, "Lithus is not installed on this Android device.");
+        const options = await app(serial);
+        if (!options.appInstalled) throw new BatteryError(404, "Lithus is not installed on this Android device.");
         const deviceId = (await shell(serial, ["getprop", "ro.serialno"])).trim() || undefined;
         const reset = await shell(serial, ["dumpsys", "batterystats", "--reset"]);
         if (!/^[ \t]*Battery stats reset\.[ \t]*\r?$/m.test(reset)) throw new BatteryError(503, "Android did not confirm the battery stats reset.");
         const startedAt = now();
-        const baseline = parseBatteryStats(await shell(serial, charged));
+        const baseline = parseBatteryStats(await readStats(serial, options.uids));
         const session = { serial, startedAt, deviceId, startClockTime: baseline.startClockTime,
           mayResetOnUnplug: baseline.currentlyOnBattery === false && baseline.timeOnBatteryMs === 0 };
         await save({ session, lastResult: null });
@@ -231,7 +260,7 @@ export function createBatteryMonitor({
           throw new BatteryError(409, "Reconnect the Android device using the original debugging connection.");
         }
         const options = await app(serial);
-        const output = await shell(serial, charged);
+        const output = await readStats(serial, options.uids);
         const result = { ...parseBatteryStats(output, { ...options, startClockTime: session.startClockTime,
           mayResetOnUnplug: session.mayResetOnUnplug, minDurationMs }), serial, measuredAt: now() };
         const active = result.status === "ok" ? null
