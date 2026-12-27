@@ -104,7 +104,11 @@ final class LithusLauncher: NSObject, NSApplicationDelegate {
             let length = buffer.withUnsafeMutableBytes { bytes in
                 proc_pidpath(pid, bytes.baseAddress, UInt32(bytes.count))
             }
-            return length > 0 && String(cString: buffer) == nodePath
+            guard length > 0 else { return false }
+            let runningPath = String(cString: buffer)
+            return runningPath == nodePath
+                || runningPath.hasSuffix("/Lithus.app/Contents/Resources/runtime/arm64/node")
+                || runningPath.hasSuffix("/Lithus.app/Contents/Resources/runtime/x86_64/node")
         }
         guard matchesRelay() else { return }
         kill(pid, SIGTERM)
