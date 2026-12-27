@@ -4,9 +4,11 @@ export interface IncomingNotification {
   title: string;
   text: string;
   timestamp?: number;
+  replyId?: string;
+  callId?: string;
 }
 
-export type Category = "otp" | "missed_call" | "message" | "other";
+export type Category = "otp" | "incoming_call" | "missed_call" | "message" | "other";
 export type Classification = { category: "otp"; otpCode: string } |
   { category: Exclude<Category, "otp">; otpCode?: never };
 
@@ -53,6 +55,7 @@ function extractOtp(title: string, text: string): string | undefined {
 
 export function classifyNotification(notification: IncomingNotification): Classification {
   const { appName, packageName, title, text } = notification;
+  if (notification.callId) return { category: "incoming_call" };
   const otpCode = extractOtp(title, text);
   if (otpCode) return { category: "otp", otpCode };
   const app = packageName.toLowerCase();

@@ -95,3 +95,9 @@ test("recognizes common message apps by package or app name", () => {
     appName: "Slack", text: "A new message",
   })), { category: "message" });
 });
+
+test("a declinable call is an incoming call, not a missed one", () => {
+  assert.deepEqual(classifyNotification({
+    appName: "Phone", packageName: "com.google.android.dialer", title: "Bob", text: "Incoming call", callId: "c1",
+  }), { category: "incoming_call" });
+});

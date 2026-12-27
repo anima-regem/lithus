@@ -2,6 +2,8 @@
 
 The Lithus companion shows Android phone notifications in a local dashboard and in
 macOS Notification Center. OTPs can be copied to the clipboard automatically.
+The dashboard can also reply to messages and decline incoming calls on the
+connected phone.
 
 ## Try it
 

@@ -17,6 +17,7 @@ interface ServerOptions {
   dashboardPort?: number;
   lanIp?: string;
   notifier?: Notifier;
+  commandTimeout?: number;
   appSharing?: AppSharingController;
 }
 
@@ -25,9 +26,29 @@ interface ConnectedDevice {
   name: string;
 }
 
+interface PhoneConnection extends ConnectedDevice {
+  send: (message: object) => void;
+  phoneId?: string;
+}
+
+type ActionKind = "replyId" | "callId";
+
+interface PhoneAction {
+  kind: ActionKind;
+  socket: WebSocket;
+  phoneId?: string;
+}
+
+interface CommandResult {
+  ok: boolean;
+  reason?: unknown;
+}
+
 type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
 const limit = 32 * 1024;
 const replayWindow = 60_000;
+const maxReplyLength = 1000;
+const unconfirmed = "The phone did not confirm. Check the phone before trying again.";
 const version: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 const dashboard = readFileSync(new URL("../../public/index.html", import.meta.url));
 
@@ -42,6 +63,10 @@ function json(response: ServerResponse, status: number, body: unknown): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64;
 }
 
 async function readAppRequest(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -107,6 +132,7 @@ export function createLithusServer({
   dashboardPort = 8766,
   lanIp: lanIpOverride,
   notifier = createNotifier(),
+  commandTimeout = 10_000,
   appSharing = createAppSharing(),
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
@@ -114,7 +140,9 @@ export function createLithusServer({
   let keyBytes = Buffer.from(config.key, "base64url");
   const listeningPort = port ?? config.port;
   const feed: FeedEntry[] = [];
-  const devices = new Map<WebSocket, ConnectedDevice>();
+  const devices = new Map<WebSocket, PhoneConnection>();
+  const actions = new Map<string, PhoneAction>();
+  const pending = new Map<string, { socket: WebSocket; resolve: (result: CommandResult | undefined) => void }>();
   const dashboards = new WebSocketServer({ noServer: true, maxPayload: limit });
   const phones = new WebSocketServer({ noServer: true, maxPayload: limit });
   const seenNonces = new Map<string, number>();
@@ -128,7 +156,7 @@ export function createLithusServer({
   }
 
   function connectionList(): ConnectedDevice[] {
-    return [...devices.values()];
+    return [...devices.values()].map(({ id, name }) => ({ id, name }));
   }
 
   async function status() {
@@ -172,6 +200,56 @@ export function createLithusServer({
       });
     }
     return entry;
+  }
+
+  function closeAction(id: string): void {
+    const action = actions.get(id);
+    if (!action) return;
+    actions.delete(id);
+    for (const entry of feed) if (entry[action.kind] === id) delete entry[action.kind];
+    broadcast({ type: "closed", id });
+  }
+
+  function receive(socket: WebSocket, input: IncomingNotification, payload: unknown): void {
+    const { replyId, callId } = payload as Record<string, unknown>;
+    const kind: ActionKind | undefined = isId(callId) ? "callId" : isId(replyId) ? "replyId" : undefined;
+    if (kind) {
+      const id = (kind === "callId" ? callId : replyId) as string;
+      actions.delete(id);
+      actions.set(id, { kind, socket, phoneId: devices.get(socket)?.phoneId });
+      if (actions.size > 500) closeAction(actions.keys().next().value!);
+      input[kind] = id;
+    }
+    ingest(input);
+  }
+
+  async function command(kind: ActionKind, id: unknown, message: object): Promise<void> {
+    const action = isId(id) ? actions.get(id) : undefined;
+    if (action?.kind !== kind) throw new RequestError(409, "This notification is no longer open on the phone");
+    // Device names are not unique: only the phone that sent the notification may receive the command.
+    const socket = [...devices].reverse().find(([candidate, device]) =>
+      action.phoneId ? device.phoneId === action.phoneId : candidate === action.socket)?.[0];
+    const device = socket && devices.get(socket);
+    if (!socket || !device || socket.readyState !== WebSocket.OPEN) {
+      throw new RequestError(409, "The phone is not connected");
+    }
+    const requestId = randomUUID();
+    let timer: NodeJS.Timeout | undefined;
+    const response = new Promise<CommandResult | undefined>((resolve) => {
+      pending.set(requestId, { socket, resolve });
+      timer = setTimeout(resolve, commandTimeout, undefined);
+    });
+    device.send({ ...message, requestId, id });
+    const result = await response;
+    clearTimeout(timer);
+    pending.delete(requestId);
+    if (result === undefined) throw new RequestError(504, unconfirmed);
+    if (result.reason === "locked") throw new RequestError(409, "Unlock your phone to reply");
+    if (result.reason === "gone") {
+      closeAction(id as string);
+      throw new RequestError(409, "This notification is no longer open on the phone");
+    }
+    if (!result.ok) throw new RequestError(409, "The phone could not do that. Check the notification on the phone.");
   }
 
   function updateSettings(body: unknown): void {
@@ -263,6 +341,7 @@ export function createLithusServer({
         config = next;
         keyBytes = Buffer.from(next.key, "base64url");
         for (const device of phones.clients) device.close(4001, "Pairing key regenerated");
+        for (const id of [...actions.keys()]) closeAction(id);
         seenNonces.clear();
         devices.clear();
         broadcast({ type: "devices", payload: connectionList() });
@@ -276,6 +355,7 @@ export function createLithusServer({
         break;
       case "DELETE /api/notifications":
         feed.length = 0;
+        actions.clear();
         broadcast({ type: "cleared" });
         json(response, 200, []);
         break;
@@ -295,9 +375,27 @@ export function createLithusServer({
           throw new RequestError(401, "Invalid or expired encrypted request");
         }
         if (seenNonces.size >= 10_000) throw new RequestError(429, "Too many notifications");
+        // Replies and declines need a live phone socket, so HTTPS notifications offer neither.
         const notification = parseNotification(payload);
         seenNonces.set(body.nonce, body.ts + replayWindow);
         json(response, 200, ingest(notification));
+        break;
+      }
+      case "POST /api/reply": {
+        const body = await readJson(request);
+        if (!isRecord(body) || typeof body.text !== "string" || !body.text.trim() || body.text.length > maxReplyLength) {
+          throw new RequestError(400, `Enter a reply of up to ${maxReplyLength} characters`);
+        }
+        await command("replyId", body.id, { type: "reply", text: body.text });
+        json(response, 200, {});
+        break;
+      }
+      case "POST /api/decline": {
+        const body = await readJson(request);
+        if (!isRecord(body)) throw new RequestError(400, "Invalid decline request");
+        await command("callId", body.id, { type: "decline" });
+        closeAction(body.id as string);
+        json(response, 200, {});
         break;
       }
       case "POST /api/test": {
@@ -366,6 +464,9 @@ export function createLithusServer({
         client.on("error", () => client.terminate());
         client.on("close", () => {
           clearTimeout(authenticateBy);
+          for (const request of pending.values()) if (request.socket === client) request.resolve(undefined);
+          // A phone that reconnects does not resend ringing calls, so they cannot be tracked further.
+          for (const [id, action] of actions) if (action.kind === "callId" && action.socket === client) closeAction(id);
           if (devices.delete(client)) broadcast({ type: "devices", payload: connectionList() });
         });
         client.on("message", (raw, binary) => {
@@ -385,7 +486,7 @@ export function createLithusServer({
               return;
             }
             clearTimeout(authenticateBy);
-            devices.set(client, { id: randomUUID(), name });
+            devices.set(client, { id: randomUUID(), name, send: sendEncrypted });
             send(client, { type: "auth_ok" });
             broadcast({ type: "devices", payload: connectionList() });
             return;
@@ -406,7 +507,18 @@ export function createLithusServer({
           try {
             if (!isRecord(plaintext)) throw new Error("Expected JSON object");
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
-            else if (plaintext.type === "notification") ingest(parseNotification(plaintext.payload));
+            else if (plaintext.type === "notification") {
+              receive(client, parseNotification(plaintext.payload), plaintext.payload);
+            } else if (plaintext.type === "hello" && isId(plaintext.deviceId)) {
+              devices.get(client)!.phoneId ??= plaintext.deviceId;
+            } else if (plaintext.type === "closed" && isId(plaintext.id)) {
+              const action = actions.get(plaintext.id);
+              const phoneId = devices.get(client)?.phoneId;
+              if (action?.socket === client || (phoneId && action?.phoneId === phoneId)) closeAction(plaintext.id);
+            } else if (plaintext.type === "result" && isId(plaintext.requestId) && typeof plaintext.ok === "boolean") {
+              const request = pending.get(plaintext.requestId);
+              if (request?.socket === client) request.resolve({ ok: plaintext.ok, reason: plaintext.reason });
+            }
             else throw new Error("Unknown message type");
           } catch {
             sendEncrypted({ type: "error", error: "Invalid device message" });

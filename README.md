@@ -3,7 +3,8 @@
 Lithus relays notifications from your Android phone to your MacBook over local
 Wi-Fi. See missed calls and app notifications in macOS Notification Center and
 in a local dashboard, and optionally copy detected one-time codes to your
-clipboard. No cloud service or account is required.
+clipboard. From the dashboard you can also reply to messages and decline
+incoming calls. No cloud service or account is required.
 
 ## Quickstart
 
@@ -27,11 +28,11 @@ environment you can instead run `cd android && ./gradlew assembleDebug` and
 install `app/build/outputs/apk/debug/app-debug.apk` on your device. Lithus
 requires Android 8.0 or newer.
 
-Put both devices on the same trusted Wi-Fi network. Copy and paste the dashboard's
-pairing URI in Lithus, or enter the IP, port, pairing key, and certificate pin
-manually, then tap **Connect**. An Android QR scanner that supports custom links
-can also open the dashboard QR in Lithus. Use the Android screen's test buttons
-to try the paired connection.
+Put both devices on the same trusted Wi-Fi network. In Lithus on Android, tap
+**Scan QR Code** and point the camera at the pairing QR code on the Mac
+dashboard. Lithus connects automatically. Without a camera, paste the dashboard's
+pairing URI or enter the IP, port, pairing key, and certificate pin manually,
+then tap **Connect**. Use the Android screen's test buttons to try the connection.
 
 **For OTPs on Android 15 or newer**, open Bluetooth settings on your Mac and
 tap **Associate Mac Companion** in Lithus. In Android's system device chooser,
@@ -47,6 +48,23 @@ OTP redacted before association and with the full code afterward. The test used
 a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
 phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
 bypasses Notification Access and does not verify Android's redaction behavior.
+
+## Reply and decline from the Mac
+
+With forwarding enabled, the dashboard shows a reply box under notifications
+that offer an inline reply on the phone, and **Decline call** on an incoming
+call. Lithus runs the phone app's own notification action, so it needs no SMS
+or phone permissions. A sent reply means the phone handed the text to that
+app, not that it was delivered. Answering calls on the Mac is not supported,
+and macOS Notification Center alerts have no reply or decline buttons.
+
+On Android 12 and newer, a reply whose action requires authentication is
+refused while the phone is locked.
+
+Declining works for apps whose call notification uses Android's call style,
+or otherwise has a full-screen call notification with an action labelled
+**Decline** or **Reject** (English only). Lithus adds no timers, polling, or
+wake locks for these features.
 
 ## App sharing to Mac
 
@@ -80,7 +98,8 @@ independent of Lithus; disable debugging when you no longer need it.
 
 The Android notification listener forwards new notifications while forwarding
 is enabled and the Mac is connected. Ongoing, foreground-service, group
-summary, and Lithus notifications are excluded. The phone does not backfill
+summary, and Lithus notifications are excluded, except incoming calls. Updates
+that only add your own message to a conversation are also skipped. The phone does not backfill
 or persist notifications while offline. The companion classifies notifications,
 keeps the latest 200 in memory, and updates the local dashboard in real time.
 Muting an app by package name suppresses its native alert and clipboard
@@ -106,7 +125,8 @@ device traffic.
 - `/ws/dashboard` is loopback-only. It receives
   `{"type":"notification","payload":<feed entry>}`,
   `{"type":"devices","payload":<array of {id,name}>}`,
-  `{"type":"status","payload":<status>}`, and `{"type":"cleared"}`.
+  `{"type":"status","payload":<status>}`, `{"type":"cleared"}`, and
+  `{"type":"closed","id":"…"}` when a reply or call ID stops being usable.
   Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
   the incoming payload.
 
@@ -140,6 +160,21 @@ Example plaintext inside the encrypted frame:
 }
 ```
 
+A notification may also carry `replyId` or `callId`, an opaque ID the phone
+assigns when it can be replied to or declined. The Mac sends the following,
+only as encrypted WebSocket frames:
+
+| Direction | Plaintext inside the frame |
+| --- | --- |
+| Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
+| Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
+| Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
+| Phone to Mac | `{"type":"result","requestId":"…","ok":true}`, or `"ok":false` with `"reason":"locked"` when the reply action requires unlocking or `"reason":"gone"` when the notification can no longer be acted on |
+| Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
+
+Nothing is queued for a disconnected phone. The Mac waits 10 seconds for a
+result; without one, the action may or may not have happened.
+
 `timestamp` is Unix epoch milliseconds; the server uses the receipt time if it
 is absent. Android sends `{"type":"ping"}` to check the connection, and the
 server responds with `{"type":"pong"}`. Invalid device messages receive
@@ -156,6 +191,8 @@ server responds with `{"type":"pong"}`. Invalid device messages receive
 | `GET /api/notifications` | Read the recent feed, newest received first. |
 | `DELETE /api/notifications` | Clear the feed. |
 | `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
+| `POST /api/reply` | Reply with `{"id":"<replyId>","text":"…"}`. |
+| `POST /api/decline` | Decline with `{"id":"<callId>"}`. |
 | `POST /api/test` | Generate a sample with `{"type":"otp"}` or `{"type":"missed_call"}`. |
 | `GET /api/apps/status` | Check ADB and scrcpy availability, devices and open windows on demand. |
 | `GET /api/apps/list?serial=…` | List launchable Android apps on the selected ADB device. |
@@ -192,7 +229,8 @@ content Android withholds. The Mac dashboard and
 settings are available only on loopback. Pinned TLS protects the LAN traffic
 and authenticates the Mac; the pairing key authenticates notification senders.
 Never share the pairing URI or QR: anyone holding the key can send
-notifications. Regenerate the key if it was exposed and pair your phones
+notifications. Anyone who can use the Mac dashboard can reply as you and
+decline calls while the phone is connected. Regenerate the key if it was exposed and pair your phones
 again. Lithus is designed for local networks, not internet exposure.
 The OTP clipboard setting is on by default and can be disabled in the dashboard.
 
