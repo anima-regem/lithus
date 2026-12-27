@@ -10,6 +10,7 @@ struct BatteryView: View {
 
     private var status: BatteryStatusResponse? { context.store.batteryStatus }
     private var devices: [AdbDevice] { status?.devices.filter { $0.state == "device" } ?? [] }
+    private var selectedDevice: AdbDevice? { devices.first { $0.serial == selectedSerial } }
 
     var body: some View {
         GlassSectionHeader(
@@ -34,7 +35,7 @@ struct BatteryView: View {
                 Picker("Device", selection: $selectedSerial) {
                     Text("Choose a device").tag(nil as String?)
                     ForEach(devices) { device in
-                        Text(device.model?.replacingOccurrences(of: "_", with: " ") ?? device.serial)
+                        Text(deviceLabel(device))
                             .tag(Optional(device.serial))
                     }
                 }
@@ -81,7 +82,7 @@ struct BatteryView: View {
                     .foregroundStyle(GlassTheme.secondaryText)
                 Button("Start Measurement", systemImage: "play") { confirmStart = true }
                     .buttonStyle(PrimaryCapsuleButtonStyle())
-                    .disabled(selectedSerial == nil || status?.adbAvailable != true)
+                    .disabled(selectedDevice == nil || status?.adbAvailable != true)
             }
             if busy {
                 ProgressView().controlSize(.small).accessibilityLabel("Working")
@@ -89,18 +90,23 @@ struct BatteryView: View {
         }
         .disabled(busy)
         .modifier(ReadingCard())
-        .confirmationDialog("Reset Android battery stats and start?", isPresented: $confirmStart, titleVisibility: .visible) {
+        .confirmationDialog("Reset Android battery stats and start?", isPresented: $confirmStart, titleVisibility: .visible,
+                            presenting: selectedDevice) { device in
             Button("Start Measurement", role: .destructive) {
-                guard let selectedSerial else { return }
-                perform { try await context.store.startBatteryMeasurement(serial: selectedSerial) }
+                perform { try await context.store.startBatteryMeasurement(serial: device.serial) }
             }
-        } message: {
-            Text("Android’s existing battery history will be cleared. Your Lithus pairing and settings will not change.")
+        } message: { device in
+            Text("Android’s existing battery history on \(deviceLabel(device)) will be cleared. Your Lithus pairing and settings will not change.")
         }
 
         if let result = status?.lastResult {
             resultCard(result)
         }
+    }
+
+    private func deviceLabel(_ device: AdbDevice) -> String {
+        guard let model = device.model else { return device.serial }
+        return "\(model.replacingOccurrences(of: "_", with: " ")) (\(device.serial))"
     }
 
     private func resultCard(_ result: BatteryMeasurementResult) -> some View {
