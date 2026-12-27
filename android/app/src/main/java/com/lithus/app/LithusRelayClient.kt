@@ -19,7 +19,7 @@ enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RETRYING, REJE
 
 @MainThread
 object LithusRelayClient {
-    private data class Target(val pairing: PairingInfo, val deviceName: String)
+    private data class Target(val pairing: PairingInfo, val deviceName: String, val deviceId: String)
 
     private const val KEEPALIVE_MS = 20_000L
     private const val PONG_TIMEOUT_MS = 10_000L
@@ -64,7 +64,7 @@ object LithusRelayClient {
 
     fun refresh(config: LithusConfig) {
         val pairing = config.pairing
-        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName) else null
+        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName, config.deviceId) else null
         if (next == target) return
         target = next
         retryDelay = 1000L
@@ -116,7 +116,7 @@ object LithusRelayClient {
     }
 
     private fun open() {
-        val (pairing, name) = target ?: return
+        val (pairing, name, deviceId) = target ?: return
         val trust = PinnedMacTrust(pairing.pin)
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
         val pinned = client.newBuilder()
@@ -160,6 +160,7 @@ object LithusRelayClient {
                                 handler.removeCallbacks(expectAuth)
                                 retryDelay = 1000L
                                 updateState(ConnectionState.CONNECTED)
+                                sendEncrypted(JSONObject().put("type", "hello").put("deviceId", deviceId))
                                 handler.postDelayed(ping, KEEPALIVE_MS)
                             }
                             "enc" -> {

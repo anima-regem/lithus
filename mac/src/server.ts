@@ -28,6 +28,7 @@ interface ConnectedDevice {
 
 interface PhoneConnection extends ConnectedDevice {
   send: (message: object) => void;
+  phoneId?: string;
 }
 
 type ActionKind = "replyId" | "callId";
@@ -35,7 +36,7 @@ type ActionKind = "replyId" | "callId";
 interface PhoneAction {
   kind: ActionKind;
   socket: WebSocket;
-  deviceName: string;
+  phoneId?: string;
 }
 
 type FeedEntry = DisplayNotification & { id: string; timestamp: number; muted: boolean };
@@ -204,13 +205,13 @@ export function createLithusServer({
     broadcast({ type: "closed", id });
   }
 
-  function receive(socket: WebSocket, deviceName: string, input: IncomingNotification, payload: unknown): void {
+  function receive(socket: WebSocket, input: IncomingNotification, payload: unknown): void {
     const { replyId, callId } = payload as Record<string, unknown>;
     const kind: ActionKind | undefined = isId(callId) ? "callId" : isId(replyId) ? "replyId" : undefined;
     if (kind) {
       const id = (kind === "callId" ? callId : replyId) as string;
       actions.delete(id);
-      actions.set(id, { kind, socket, deviceName });
+      actions.set(id, { kind, socket, phoneId: devices.get(socket)?.phoneId });
       if (actions.size > 500) closeAction(actions.keys().next().value!);
       input[kind] = id;
     }
@@ -220,8 +221,9 @@ export function createLithusServer({
   async function command(kind: ActionKind, id: unknown, message: object): Promise<void> {
     const action = isId(id) ? actions.get(id) : undefined;
     if (action?.kind !== kind) throw new RequestError(409, "This notification is no longer open on the phone");
-    const socket = devices.has(action.socket) ? action.socket :
-      [...devices].reverse().find(([, device]) => device.name === action.deviceName)?.[0];
+    // Device names are not unique: only the phone that sent the notification may receive the command.
+    const socket = [...devices].reverse().find(([candidate, device]) =>
+      action.phoneId ? device.phoneId === action.phoneId : candidate === action.socket)?.[0];
     const device = socket && devices.get(socket);
     if (!socket || !device || socket.readyState !== WebSocket.OPEN) {
       throw new RequestError(409, "The phone is not connected");
@@ -496,11 +498,13 @@ export function createLithusServer({
             if (!isRecord(plaintext)) throw new Error("Expected JSON object");
             if (plaintext.type === "ping") sendEncrypted({ type: "pong" });
             else if (plaintext.type === "notification") {
-              receive(client, name, parseNotification(plaintext.payload), plaintext.payload);
+              receive(client, parseNotification(plaintext.payload), plaintext.payload);
+            } else if (plaintext.type === "hello" && isId(plaintext.deviceId)) {
+              devices.get(client)!.phoneId ??= plaintext.deviceId;
             } else if (plaintext.type === "closed" && isId(plaintext.id)) {
-              if (actions.get(plaintext.id)?.socket === client || actions.get(plaintext.id)?.deviceName === name) {
-                closeAction(plaintext.id);
-              }
+              const action = actions.get(plaintext.id);
+              const phoneId = devices.get(client)?.phoneId;
+              if (action?.socket === client || (phoneId && action?.phoneId === phoneId)) closeAction(plaintext.id);
             } else if (plaintext.type === "result" && isId(plaintext.requestId) && typeof plaintext.ok === "boolean") {
               const request = pending.get(plaintext.requestId);
               if (request?.socket === client) request.resolve(plaintext.ok);

@@ -403,7 +403,7 @@ test("rotating the key sends a status update and invalidates paired devices", as
 
 const message = { ...sample, appName: "Messages", title: "Alice", text: "Are you close?" };
 
-async function pairedPhone({ ws, device, key }: Awaited<ReturnType<typeof fixture>>) {
+async function pairedPhone({ ws, device, key }: Awaited<ReturnType<typeof fixture>>, deviceId = "phone-a") {
   const dashboard = new WebSocket(ws + "/ws/dashboard");
   await once(dashboard, "open");
   const phone = device();
@@ -411,6 +411,7 @@ async function pairedPhone({ ws, device, key }: Awaited<ReturnType<typeof fixtur
   const bytes = Buffer.from(key, "base64url");
   let seq = 0;
   const send = (body: object) => phone.send(JSON.stringify(frame(key, ++seq, body)));
+  send({ type: "hello", deviceId });
   const notify = async (extra: object) => {
     const entry = nextMessage(dashboard, "notification");
     send({ type: "notification", payload: { ...message, ...extra } });
@@ -495,6 +496,25 @@ test("a disconnect ends ringing calls and replies wait for the phone to return",
   assert.equal(resent.text, "Back");
   again.send({ type: "result", requestId: resent.requestId, ok: true });
   assert.equal((await response).status, 200);
+});
+
+test("another phone with the same name never receives a reply", async (t) => {
+  const context = await fixture(t);
+  const first = await pairedPhone(context, "phone-a");
+  await first.notify({ replyId: "r1" });
+  const other = await pairedPhone(context, "phone-b");
+  const received: string[] = [];
+  other.phone.on("message", (raw) => received.push(raw.toString()));
+  first.phone.close();
+  await once(first.phone, "close");
+
+  const response = await context.api("/api/reply", "POST", { id: "r1", text: "Private" });
+  assert.deepEqual(await response.json(), { error: "The phone is not connected" });
+  other.send({ type: "closed", id: "r1" });
+  await other.notify({});
+  assert.deepEqual(received, []);
+  const entries = await (await context.api("/api/notifications")).json();
+  assert.equal(entries[1].replyId, "r1");
 });
 
 test("the LAN listener and HTTPS ingestion cannot create or use actions", async (t) => {

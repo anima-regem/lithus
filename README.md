@@ -165,6 +165,7 @@ only as encrypted WebSocket frames:
 | --- | --- |
 | Mac to phone | `{"type":"reply","requestId":"…","id":"<replyId>","text":"…"}` (up to 1000 characters) |
 | Mac to phone | `{"type":"decline","requestId":"…","id":"<callId>"}` |
+| Phone to Mac | `{"type":"hello","deviceId":"…"}` after authentication; commands go only to the phone with the originating ID |
 | Phone to Mac | `{"type":"result","requestId":"…","ok":true}` |
 | Phone to Mac | `{"type":"closed","id":"…"}` when the notification is removed or the call stops ringing |
 
