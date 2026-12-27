@@ -92,6 +92,52 @@ public struct AppSharingStatus: Codable, Equatable, Sendable {
     public var windows: [AppWindow]
 }
 
+public struct BatteryMeasurementSession: Decodable, Equatable, Sendable {
+    public let serial: String
+    public let startedAt: Int64
+}
+
+public struct BatteryMeasurementResult: Decodable, Equatable, Sendable {
+    public enum Status: String, Decodable, Sendable {
+        case ok, reset
+        case tooShort = "too_short"
+        case missingData = "missing_data"
+        case missingApp = "missing_app"
+    }
+
+    public let serial: String
+    public let measuredAt: Int64
+    public let status: Status
+    public let estimatedMah: Double?
+    public let capacityMah: Double?
+    public let timeOnBatteryMs: Int64?
+    public let timeOnExternalPowerMs: Int64?
+    public let statsResetAtMs: Int64?
+    public let uid: String?
+    public let startClockTime: String?
+    public let currentlyOnBattery: Bool?
+    public let minDurationMs: Int64
+    public let percentOfCapacity: Double?
+    public let percentPer24Hours: Double?
+    public let meetsGoal: Bool?
+    public let reason: String?
+
+    public var dailyRateLabel: String? {
+        guard status == .ok, let percentPer24Hours else { return nil }
+        if percentPer24Hours > 0 && percentPer24Hours < 0.01 {
+            return "< \((0.01).formatted(.number.precision(.fractionLength(2))))% / 24h"
+        }
+        return "\(percentPer24Hours.formatted(.number.precision(.fractionLength(2))))% / 24h"
+    }
+}
+
+public struct BatteryStatusResponse: Decodable, Equatable, Sendable {
+    public let adbAvailable: Bool
+    public let devices: [AdbDevice]
+    public internal(set) var session: BatteryMeasurementSession?
+    public internal(set) var lastResult: BatteryMeasurementResult?
+}
+
 public enum DashboardEvent: Decodable, Sendable {
     case notification(FeedEntry)
     case devices([ConnectedDevice])

@@ -9,6 +9,7 @@ public final class LithusStore {
     public private(set) var notifications: [FeedEntry] = []
     public private(set) var receivedItems: [ReceivedItem] = []
     public private(set) var appSharingStatus: AppSharingStatus?
+    public private(set) var batteryStatus: BatteryStatusResponse?
     public private(set) var appWindows: [AppWindow] = []
     public private(set) var apps: [AndroidApp] = []
     public private(set) var isConnected = false
@@ -145,6 +146,28 @@ public final class LithusStore {
             updated.windows = appWindows
         }
         appSharingStatus = updated
+    }
+
+    public func refreshBatteryStatus() async throws {
+        batteryStatus = try await relay.getBatteryStatus()
+    }
+
+    public func startBatteryMeasurement(serial: String) async throws {
+        let session = try await relay.startBatteryMeasurement(serial: serial)
+        batteryStatus?.session = session
+        batteryStatus?.lastResult = nil
+    }
+
+    public func measureBattery(serial: String?) async throws {
+        let (session, result) = try await relay.measureBattery(serial: serial)
+        batteryStatus?.session = session
+        batteryStatus?.lastResult = result
+    }
+
+    public func cancelBatteryMeasurement() async throws {
+        let result = try await relay.cancelBatteryMeasurement()
+        batteryStatus?.session = nil
+        batteryStatus?.lastResult = result
     }
 
     public func loadApps(serial: String?) async throws {

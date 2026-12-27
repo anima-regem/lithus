@@ -37,6 +37,7 @@ struct MainWindowView: View {
                     case .notifications: NotificationsView()
                     case .transfers: TransfersView()
                     case .appWindows: AppWindowsView()
+                    case .battery: BatteryView()
                     case .pairing: PairingView()
                     case .settings: SettingsView()
                     }
@@ -158,6 +159,7 @@ struct MainWindowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 sidebarHeading("Phone apps")
                 sectionRow(.appWindows, title: "App windows")
+                sectionRow(.battery)
                 sectionRow(.transfers)
                 Button("Show pairing QR", systemImage: "qrcode") { context.section = .pairing }
                     .buttonStyle(GlassPillButtonStyle(selected: context.section == .pairing))

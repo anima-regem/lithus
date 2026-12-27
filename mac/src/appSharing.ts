@@ -106,13 +106,13 @@ function validateHostPort(value: string): void {
   if (!isHostPort(value)) throw new AppSharingError(400, "Enter a valid host:port (use brackets for IPv6).");
 }
 
-function validateSerial(value: string): void {
+export function validateSerial(value: string): void {
   if ((typeof value === "string" && value.length <= 128 && value.startsWith("[") && isHostPort(value)) ||
       matches(value, serialPattern)) return;
   throw new AppSharingError(400, "Invalid device serial.");
 }
 
-function parseDevices(output: string): AdbDevice[] {
+export function parseDevices(output: string): AdbDevice[] {
   return output.split(/\r?\n/).flatMap((line) => {
     const match = /^(\S+)\s+(device|offline|unauthorized|recovery|rescue|sideload|bootloader|host|authorizing|connecting|detached|no permissions)(?:\s|$)/.exec(line);
     if (!match) return [];

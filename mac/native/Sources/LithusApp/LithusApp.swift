@@ -24,6 +24,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     case notifications = "Notifications"
     case transfers = "Transfers"
     case appWindows = "App Windows"
+    case battery = "Battery"
     case pairing = "Pairing"
     case settings = "Settings"
 
@@ -33,6 +34,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .notifications: return "bell"
         case .transfers: return "arrow.left.arrow.right"
         case .appWindows: return "macwindow.on.rectangle"
+        case .battery: return "battery.100percent"
         case .pairing: return "qrcode"
         case .settings: return "gearshape"
         }

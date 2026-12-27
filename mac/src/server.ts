@@ -7,6 +7,7 @@ import { join } from "node:path";
 import QRCode from "qrcode";
 import { WebSocket, WebSocketServer } from "ws";
 import { AppSharingError, createAppSharing, type AppSharingController } from "./appSharing.js";
+import { BatteryError, createBatteryMonitor, type BatteryMonitor } from "./battery.js";
 import { classifyNotification, type IncomingNotification } from "./classifier.js";
 import { defaultConfigDir, getLanIp, loadConfig, regenerateKey, saveConfig, type Settings } from "./config.js";
 import { decodeBase64, open, seal, validProof } from "./crypto.js";
@@ -29,6 +30,7 @@ interface ServerOptions {
   openUrl?: (url: string) => Promise<void>;
   commandTimeout?: number;
   appSharing?: AppSharingController;
+  battery?: BatteryMonitor;
 }
 
 interface ConnectedDevice {
@@ -153,6 +155,7 @@ export function createLithusServer({
   openUrl = openLink,
   commandTimeout = 10_000,
   appSharing = createAppSharing(),
+  battery = createBatteryMonitor({ configDir }),
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
   const identity = loadIdentity(configDir);
@@ -523,6 +526,19 @@ export function createLithusServer({
         json(response, 200, { closed: true });
         break;
       }
+      case "GET /api/battery/status":
+        json(response, 200, await battery.getStatus());
+        break;
+      case "POST /api/battery/start":
+        json(response, 200, await battery.start(appField(await readAppRequest(request), "serial")));
+        break;
+      case "POST /api/battery/measure":
+        json(response, 200, await battery.measure(optionalAppField(await readAppRequest(request), "serial")));
+        break;
+      case "POST /api/battery/cancel":
+        await readAppRequest(request);
+        json(response, 200, await battery.cancel());
+        break;
       case "POST /api/settings": {
         updateSettings(await readJson(request));
         const updated = await status();
@@ -642,7 +658,7 @@ export function createLithusServer({
   const respond = (lan: boolean) => (request: IncomingMessage, response: ServerResponse) => {
     void handle(request, response, lan).catch((error: unknown) => {
       if (response.headersSent || response.destroyed) return;
-      if (error instanceof RequestError || error instanceof AppSharingError) {
+      if (error instanceof RequestError || error instanceof AppSharingError || error instanceof BatteryError) {
         if (error.status === 413) response.setHeader("Connection", "close");
         else request.resume();
         json(response, error.status, { error: error.message });
