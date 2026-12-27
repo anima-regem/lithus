@@ -19,7 +19,7 @@ enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RETRYING, REJE
 
 @MainThread
 object LithusRelayClient {
-    private data class Target(val pairing: PairingInfo, val deviceName: String)
+    private data class Target(val pairing: PairingInfo, val deviceName: String, val deviceId: String)
 
     private const val KEEPALIVE_MS = 20_000L
     private const val PONG_TIMEOUT_MS = 10_000L
@@ -38,6 +38,7 @@ object LithusRelayClient {
     private var proofSent = false
     private var sent = 0L
     private var received = 0L
+    var commandHandler: ((RemoteCommand) -> CommandResult)? = null
 
     private val reconnect = Runnable { open() }
     private val expectPong = Runnable { socket?.let { fail(it) } }
@@ -65,7 +66,7 @@ object LithusRelayClient {
 
     fun refresh(config: LithusConfig) {
         val pairing = config.pairing
-        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName) else null
+        val next = if (config.connectionRequested && pairing != null) Target(pairing, config.deviceName, config.deviceId) else null
         if (next == target) return
         target = next
         retryDelay = 1000L
@@ -95,15 +96,35 @@ object LithusRelayClient {
         replies.remove(id)
     }
 
-    fun sendNotification(appName: String, packageName: String, title: String, text: String, timestamp: Long): Boolean {
+    fun sendNotification(
+        appName: String,
+        packageName: String,
+        title: String,
+        text: String,
+        timestamp: Long,
+        replyId: String? = null,
+        callId: String? = null,
+    ): Boolean {
         val payload = JSONObject()
             .put("appName", appName.take(200))
             .put("packageName", packageName.take(255))
             .put("title", title.take(256))
             .put("text", text.take(1500))
             .put("timestamp", timestamp)
+            .put("replyId", replyId)
+            .put("callId", callId)
         val message = JSONObject().put("type", "notification").put("payload", payload)
         return send(message)
+    }
+
+    fun sendClosed(id: String) {
+        sendEncrypted(JSONObject().put("type", "closed").put("id", id))
+    }
+
+    private fun execute(message: JSONObject) {
+        val command = RemoteCommand.parse(message) ?: return
+        val result = runCatching { commandHandler?.invoke(command) }.getOrNull() ?: CommandResult.FAILED
+        sendEncrypted(result.toMessage(command.requestId))
     }
 
     fun sendTestNotification(type: String): Boolean {
@@ -116,7 +137,7 @@ object LithusRelayClient {
     }
 
     private fun open() {
-        val (pairing, name) = target ?: return
+        val (pairing, name, deviceId) = target ?: return
         val trust = PinnedMacTrust(pairing.pin)
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
         val pinned = client.newBuilder()
@@ -160,6 +181,7 @@ object LithusRelayClient {
                                 handler.removeCallbacks(expectAuth)
                                 retryDelay = 1000L
                                 updateState(ConnectionState.CONNECTED)
+                                sendEncrypted(JSONObject().put("type", "hello").put("deviceId", deviceId))
                                 handler.postDelayed(ping, KEEPALIVE_MS)
                             }
                             "enc" -> {
@@ -179,6 +201,7 @@ object LithusRelayClient {
                                         replies[plaintext.optString("id")]?.invoke(plaintext.getString("type"))
                                     else -> inbox?.invoke(plaintext)
                                 }
+                                execute(plaintext)
                             }
                             else -> throw IllegalArgumentException("Invalid server frame")
                         }

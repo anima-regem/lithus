@@ -19,11 +19,11 @@ const sample = {
   text: "Your verification code is 064321.", timestamp: 1712345678900,
 };
 
-async function fixture(t: TestContext, appSharing?: AppSharingController) {
+async function fixture(t: TestContext, appSharing?: AppSharingController, commandTimeout?: number) {
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
-  const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5",
+  const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5", commandTimeout,
     notifier: async (entry) => { effects.push(entry); }, appSharing });
   const { dashboardPort, port, key, pin } = await server.start();
   let closed: Promise<void> | undefined;
@@ -399,4 +399,142 @@ test("rotating the key sends a status update and invalidates paired devices", as
   assert.equal((await closed)[0], 4001);
   assert.equal(await lan("/api/notify", packet(key)), 401);
   await authenticate(device(), updated.key);
+});
+
+const message = { ...sample, appName: "Messages", title: "Alice", text: "Are you close?" };
+
+async function pairedPhone({ ws, device, key }: Awaited<ReturnType<typeof fixture>>, deviceId = "phone-a") {
+  const dashboard = new WebSocket(ws + "/ws/dashboard");
+  await once(dashboard, "open");
+  const phone = device();
+  await authenticate(phone, key);
+  const bytes = Buffer.from(key, "base64url");
+  let seq = 0;
+  const send = (body: object) => phone.send(JSON.stringify(frame(key, ++seq, body)));
+  send({ type: "hello", deviceId });
+  const notify = async (extra: object) => {
+    const entry = nextMessage(dashboard, "notification");
+    send({ type: "notification", payload: { ...message, ...extra } });
+    return await entry as Record<string, unknown>;
+  };
+  const command = async () => {
+    const received = await nextFrame(phone, "enc");
+    return open(bytes, received.iv, received.ct, String(received.seq)) as Record<string, string>;
+  };
+  return { dashboard, phone, send, notify, command };
+}
+
+test("replies and declines reach the phone only as encrypted frames", async (t) => {
+  const context = await fixture(t);
+  const { dashboard, phone, send, notify, command } = await pairedPhone(context);
+  const frames: string[] = [];
+  phone.on("message", (raw) => frames.push(raw.toString()));
+  assert.equal((await notify({ replyId: "r1" })).replyId, "r1");
+
+  let response = context.api("/api/reply", "POST", { id: "r1", text: "Five minutes" });
+  const reply = await command();
+  assert.deepEqual(reply, { type: "reply", text: "Five minutes", requestId: reply.requestId, id: "r1" });
+  send({ type: "result", requestId: reply.requestId, ok: true });
+  assert.equal((await response).status, 200);
+
+  const call = await notify({ callId: "c1", title: "Bob", text: "Incoming call" });
+  assert.equal(call.category, "incoming_call");
+  const closed = nextMessage(dashboard, "closed");
+  response = context.api("/api/decline", "POST", { id: "c1" });
+  const decline = await command();
+  assert.deepEqual(decline, { type: "decline", requestId: decline.requestId, id: "c1" });
+  send({ type: "result", requestId: decline.requestId, ok: true });
+  assert.equal((await response).status, 200);
+  await closed;
+  assert.equal((await context.api("/api/decline", "POST", { id: "c1" })).status, 409);
+  assert.deepEqual(frames.map((raw) => JSON.parse(raw).type), ["enc", "enc"]);
+  assert.doesNotMatch(frames.join(""), /Five minutes|decline/);
+});
+
+test("closed, refused and unconfirmed actions are reported", async (t) => {
+  const context = await fixture(t, undefined, 200);
+  const { dashboard, send, notify, command } = await pairedPhone(context);
+  const reply = (id: string, text = "Hello") => context.api("/api/reply", "POST", { id, text });
+  await notify({ replyId: "r1" });
+  assert.equal((await reply("r1", " ")).status, 400);
+  assert.equal((await reply("r1", "a".repeat(1001))).status, 400);
+  assert.equal((await reply("unknown")).status, 409);
+  assert.equal((await context.api("/api/decline", "POST", { id: "r1" })).status, 409);
+
+  const refused = reply("r1");
+  send({ type: "result", requestId: (await command()).requestId, ok: false });
+  assert.equal((await refused).status, 409);
+  const locked = reply("r1");
+  send({ type: "result", requestId: (await command()).requestId, ok: false, reason: "locked" });
+  assert.deepEqual(await (await locked).json(), { error: "Unlock your phone to reply" });
+
+  await notify({ replyId: "r2" });
+  const expired = nextMessage(dashboard, "closed");
+  const gone = reply("r2");
+  send({ type: "result", requestId: (await command()).requestId, ok: false, reason: "gone" });
+  assert.equal((await gone).status, 409);
+  await expired;
+  const [latest] = await (await context.api("/api/notifications")).json();
+  assert.equal("replyId" in latest, false);
+  assert.equal((await reply("r1")).status, 504);
+
+  const closed = nextMessage(dashboard, "closed");
+  send({ type: "closed", id: "r1" });
+  await closed;
+  assert.equal((await reply("r1")).status, 409);
+  const [entry] = await (await context.api("/api/notifications")).json();
+  assert.equal("replyId" in entry, false);
+});
+
+test("a disconnect ends ringing calls and replies wait for the phone to return", async (t) => {
+  const context = await fixture(t);
+  const { dashboard, phone, notify, command } = await pairedPhone(context);
+  await notify({ replyId: "r1" });
+  await notify({ callId: "c1" });
+
+  const inFlight = context.api("/api/reply", "POST", { id: "r1", text: "Hello" });
+  await command();
+  const closed = nextMessage(dashboard, "closed");
+  phone.terminate();
+  assert.equal((await inFlight).status, 504);
+  await closed;
+  assert.equal((await context.api("/api/decline", "POST", { id: "c1" })).status, 409);
+  const offline = await context.api("/api/reply", "POST", { id: "r1", text: "Hello" });
+  assert.deepEqual(await offline.json(), { error: "The phone is not connected" });
+
+  const again = await pairedPhone(context);
+  const response = context.api("/api/reply", "POST", { id: "r1", text: "Back" });
+  const resent = await again.command();
+  assert.equal(resent.text, "Back");
+  again.send({ type: "result", requestId: resent.requestId, ok: true });
+  assert.equal((await response).status, 200);
+});
+
+test("another phone with the same name never receives a reply", async (t) => {
+  const context = await fixture(t);
+  const first = await pairedPhone(context, "phone-a");
+  await first.notify({ replyId: "r1" });
+  const other = await pairedPhone(context, "phone-b");
+  const received: string[] = [];
+  other.phone.on("message", (raw) => received.push(raw.toString()));
+  first.phone.close();
+  await once(first.phone, "close");
+
+  const response = await context.api("/api/reply", "POST", { id: "r1", text: "Private" });
+  assert.deepEqual(await response.json(), { error: "The phone is not connected" });
+  other.send({ type: "closed", id: "r1" });
+  await other.notify({});
+  assert.deepEqual(received, []);
+  const entries = await (await context.api("/api/notifications")).json();
+  assert.equal(entries[1].replyId, "r1");
+});
+
+test("the LAN listener and HTTPS ingestion cannot create or use actions", async (t) => {
+  const { api, lan, key } = await fixture(t);
+  assert.equal(await lan("/api/reply", { id: "r1", text: "Hello" }), 403);
+  assert.equal(await lan("/api/decline", { id: "c1" }), 403);
+  assert.equal(await lan("/api/notify", packet(key, Date.now(), { ...message, replyId: "r1" })), 200);
+  assert.equal((await api("/api/reply", "POST", { id: "r1", text: "Hello" })).status, 409);
+  const [entry] = await (await api("/api/notifications")).json();
+  assert.equal("replyId" in entry, false);
 });

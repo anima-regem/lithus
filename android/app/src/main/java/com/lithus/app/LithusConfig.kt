@@ -2,6 +2,7 @@ package com.lithus.app
 
 import android.content.Context
 import android.os.Build
+import java.util.UUID
 
 class LithusConfig(context: Context) {
     private val preferences = context.getSharedPreferences("lithus", Context.MODE_PRIVATE)
@@ -17,6 +18,10 @@ class LithusConfig(context: Context) {
     val deviceName: String
         get() = preferences.getString("deviceName", null)?.takeIf(String::isNotBlank)
             ?: Build.MODEL.take(80).ifBlank { "Android phone" }
+
+    val deviceId: String
+        get() = preferences.getString("deviceId", null)
+            ?: UUID.randomUUID().toString().also { preferences.edit().putString("deviceId", it).apply() }
 
     var enabled: Boolean
         get() = preferences.getBoolean("enabled", false)
