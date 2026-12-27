@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lithus — Phone notifications</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f2f1fa; --card: #fff; --ink: #221c39; --muted: #625d76; --line: #dedbed; --soft: #eeebfc; --accent: #5939b7; --on-accent: #fff; --green: #17674c; --amber: #8f420b; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #181427; --card: #221d34; --ink: #f3efff; --muted: #beb5d2; --line: #423956; --soft: #302548; --accent: #c7b4ff; --on-accent: #201338; --green: #8ce0b8; --amber: #ffbd89; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+    .shell { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+    header { display: flex; align-items: center; gap: .8rem; padding: 1.5rem 0; }
+    header strong { font-size: 1.3rem; margin-right: auto; }
+    .logo { display: grid; place-items: center; height: 2.25rem; width: 2.25rem; border-radius: .75rem; background: var(--accent); color: var(--on-accent); font-weight: 800; }
+    main { padding: 1rem 0 3rem; }
+    .intro { margin-bottom: 1.5rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); letter-spacing: -.04em; line-height: 1.15; }
+    h2 { font-size: 1.17rem; }
+    p, small, dt { color: var(--muted); }
+    h1 + p, h2 + p { margin-top: .35rem; }
+    .grid { display: grid; grid-template-columns: minmax(290px, .9fr) minmax(330px, 1.4fr); gap: 1rem; align-items: start; }
+    .stack { display: grid; gap: 1rem; }
+    section { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; min-width: 0; }
+    .pill, .badge { background: var(--soft); color: var(--muted); border-radius: 999px; padding: .25rem .65rem; font-size: .8rem; font-weight: 650; white-space: nowrap; }
+    .pill[data-live="true"] { color: var(--green); }
+    .qr { width: 10rem; min-height: 10rem; margin: 1rem auto; background: #fff; border-radius: .7rem; overflow: hidden; line-height: 0; }
+    .qr svg { width: 100%; height: auto; display: block; }
+    dl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .55rem .65rem; align-items: center; margin: .9rem 0; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    code { font-size: .82rem; }
+    button { font: inherit; color: var(--accent); cursor: pointer; background: var(--soft); border: 1px solid transparent; border-radius: .55rem; padding: .35rem .55rem; font-size: .85rem; font-weight: 650; }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button[aria-pressed="true"], .primary { background: var(--accent); color: var(--on-accent); }
+    .actions, .section-head, .meta, .notice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .section-head { justify-content: space-between; margin-bottom: .75rem; }
+    .actions { margin-top: .85rem; }
+    .setting { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .65rem 0; }
+    .setting + .setting { border-top: 1px solid var(--line); }
+    input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+    .feed { list-style: none; padding: 0; margin: .8rem 0 0; }
+    .feed li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
+    .feed li:last-child { padding-bottom: 0; }
+    .meta { justify-content: space-between; font-size: .83rem; color: var(--muted); margin-bottom: .2rem; }
+    .notice-actions { margin-top: .5rem; }
+    .otp { color: var(--accent); letter-spacing: .045em; }
+    .missed { color: var(--amber); }
+    #feedback { font-size: .85rem; min-height: 1.4em; margin-top: .75rem; }
+    #feedback[data-error="true"] { color: var(--amber); }
+    @media (max-width: 710px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 350px) { header { flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <div class="logo" aria-hidden="true">L</div>
+    <strong>Lithus</strong>
+    <span id="connection" class="pill" role="status">Connecting</span>
+    <span id="phones" class="pill">0 phones</span>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Phone notifications on your Mac</h1>
+      <p>Pair your Android phone on the same trusted Wi-Fi network.</p>
+      <p id="feedback" role="status"></p>
+    </div>
+    <div class="grid">
+      <div class="stack">
+        <section>
+          <h2>Pair your phone</h2>
+          <p><span class="badge">Encrypted LAN (AES-256-GCM)</span></p>
+          <p>Open the QR code with an Android scanner that supports pairing links, or paste the URI or enter the details in Lithus.</p>
+          <div id="qr" class="qr" role="img" aria-label="Lithus pairing QR code"></div>
+          <dl>
+            <dt>Pairing URI</dt><dd><code id="pairingUri">—</code></dd><dd><button type="button" data-copy="pairingUri" aria-label="Copy pairing URI">Copy</button></dd>
+            <dt>IP</dt><dd><code id="lanIp">—</code></dd><dd><button type="button" data-copy="lanIp" aria-label="Copy IP">Copy</button></dd>
+            <dt>Port</dt><dd><code id="port">—</code></dd><dd><button type="button" data-copy="port" aria-label="Copy port">Copy</button></dd>
+            <dt>Pairing key</dt><dd><code id="key">—</code></dd><dd><button type="button" data-copy="key" aria-label="Copy pairing key">Copy</button></dd>
+            <dt>Certificate pin</dt><dd><code id="pin">—</code></dd><dd><button type="button" data-copy="pin" aria-label="Copy certificate pin">Copy</button></dd>
+          </dl>
+          <button type="button" id="regenerate">Regenerate Key</button>
+          <small>Changing the key disconnects paired phones.</small>
+        </section>
+        <section>
+          <h2>Settings</h2>
+          <label class="setting">Auto-copy OTP to clipboard <input id="autoCopyOtp" type="checkbox" disabled></label>
+          <label class="setting">Notification sound <input id="soundEnabled" type="checkbox" disabled></label>
+          <div id="mutedApps" class="actions"></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section>
+          <h2>Quick test</h2>
+          <p>Try a desktop alert and see it in the feed without pairing a phone.</p>
+          <div class="actions">
+            <button type="button" class="primary" data-test="otp">Send Test OTP</button>
+            <button type="button" data-test="missed_call">Send Test Missed Call</button>
+          </div>
+        </section>
+        <section>
+          <div class="section-head">
+            <h2>Notifications</h2>
+            <button type="button" id="clear">Clear All</button>
+          </div>
+          <div class="actions" role="group" aria-label="Filter notifications">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="otp" aria-pressed="false">OTPs</button>
+            <button type="button" data-filter="missed_call" aria-pressed="false">Missed Calls</button>
+            <button type="button" data-filter="other" aria-pressed="false">Other</button>
+          </div>
+          <ul id="feed" class="feed"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const create = (tag, value, className) => {
+      const element = document.createElement(tag);
+      if (value) element.textContent = value;
+      if (className) element.className = className;
+      return element;
+    };
+    let settings = null;
+    let filter = 'all';
+    let entries = [];
+    let feedRevision = 0;
+    let statusRevision = 0;
+    let saving = false;
+    const filterButtons = [...document.querySelectorAll('[data-filter]')];
+    const feedback = (message, error = false) => {
+      byId('feedback').textContent = message;
+      byId('feedback').dataset.error = String(error);
+    };
+    const run = (work) => async () => {
+      try { await work(); }
+      catch (error) { feedback(error.message, true); }
+    };
+    async function request(path, method = 'GET', body) {
+      const response = await fetch(path, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Lithus request failed.');
+      return data;
+    }
+    function button(text, work) {
+      const element = create('button', text);
+      element.type = 'button';
+      element.addEventListener('click', run(work));
+      return element;
+    }
+    async function copy(value, label) {
+      if (!value || value === '—') return;
+      await navigator.clipboard.writeText(value);
+      feedback(label + ' copied.');
+    }
+    function showDevices(devices) {
+      byId('phones').textContent = devices.length + (devices.length === 1 ? ' phone' : ' phones');
+      byId('phones').title = devices.map((device) => device.name).join(', ');
+    }
+    function setSettings(value) {
+      settings = value;
+      for (const key of ['autoCopyOtp', 'soundEnabled']) {
+        byId(key).checked = value[key];
+        byId(key).disabled = saving;
+      }
+      byId('mutedApps').replaceChildren(...value.mutedApps.map((app) =>
+        button('Unmute ' + app, () => saveSettings({ mutedApps: settings.mutedApps.filter((p) => p !== app) }))));
+      renderFeed();
+    }
+    function showStatus(status) {
+      for (const key of ['pairingUri', 'lanIp', 'port', 'key', 'pin']) byId(key).textContent = status[key];
+      byId('qr').innerHTML = status.qrSvg;
+      showDevices(status.connectedDevices);
+      setSettings(status.settings);
+    }
+    async function saveSettings(patch) {
+      if (saving) return;
+      saving = true;
+      setSettings(settings);
+      try { setSettings(await request('/api/settings', 'POST', patch)); }
+      finally {
+        saving = false;
+        setSettings(settings);
+      }
+    }
+    function renderFeed() {
+      const visible = entries.filter((entry) => filter === 'all' || entry.category === filter ||
+        (filter === 'other' && entry.category === 'message'));
+      byId('clear').disabled = entries.length === 0;
+      const items = visible.map((entry) => {
+        const li = create('li');
+        const meta = create('div', '', 'meta');
+        const at = new Date(entry.timestamp);
+        const time = create('time', at.toLocaleString());
+        time.dateTime = at.toISOString();
+        meta.append(create('strong', entry.appName), time);
+        li.append(meta);
+        if (entry.title) li.append(create('strong', entry.title));
+        if (entry.text) li.append(create('p', entry.text));
+        const actions = create('div', '', 'notice-actions');
+        if (entry.otpCode) {
+          actions.append(create('span', 'OTP · ' + entry.otpCode, 'badge otp'),
+            button('Copy OTP', () => copy(entry.otpCode, 'OTP')));
+        } else if (entry.category === 'missed_call') {
+          actions.append(create('span', 'Missed call', 'badge missed'));
+        }
+        if (settings) {
+          const muted = settings.mutedApps.includes(entry.packageName);
+          actions.append(button(muted ? 'Unmute app' : 'Mute app', () => saveSettings({
+            mutedApps: muted ? settings.mutedApps.filter((app) => app !== entry.packageName) :
+              [...settings.mutedApps, entry.packageName],
+          })));
+        }
+        li.append(actions);
+        return li;
+      });
+      if (!items.length) items.push(create('li', entries.length ? 'No notifications match this filter.' : 'No notifications yet. Pair your phone or send a quick test.'));
+      byId('feed').replaceChildren(...items);
+    }
+    function setConnection(live) {
+      byId('connection').dataset.live = String(live);
+      byId('connection').textContent = live ? 'Dashboard live' : 'Reconnecting';
+    }
+    function connect() {
+      const socket = new WebSocket('ws://' + location.host + '/ws/dashboard');
+      let loading = null;
+      socket.addEventListener('open', run(async () => {
+        setConnection(true);
+        const statusAtOpen = statusRevision;
+        const pending = loading = { additions: [], cleared: false };
+        try {
+          const [status, notifications] = await Promise.all([request('/api/status'), request('/api/notifications')]);
+          if (socket.readyState !== WebSocket.OPEN) return;
+          if (statusAtOpen === statusRevision) showStatus(status);
+          if (!pending.cleared) {
+            const received = new Set(pending.additions.map((entry) => entry.id));
+            entries = [...pending.additions, ...notifications.filter((entry) => !received.has(entry.id))].slice(0, 200);
+            renderFeed();
+          }
+        } finally { loading = null; }
+      }));
+      socket.addEventListener('message', ({ data }) => {
+        const { type, payload } = JSON.parse(data);
+        if (type === 'notification') {
+          feedRevision++;
+          if (loading) loading.additions.unshift(payload);
+          entries = [payload, ...entries.filter((entry) => entry.id !== payload.id)].slice(0, 200);
+          renderFeed();
+        } else if (type === 'cleared') {
+          feedRevision++;
+          if (loading) loading.cleared = true;
+          entries = [];
+          renderFeed();
+        } else if (type === 'devices') {
+          showDevices(payload);
+        } else if (type === 'status') {
+          statusRevision++;
+          showStatus(payload);
+        }
+      });
+      socket.addEventListener('close', () => {
+        setConnection(false);
+        setTimeout(connect, 1200);
+      });
+    }
+    filterButtons.forEach((tab) => tab.addEventListener('click', () => {
+      filter = tab.dataset.filter;
+      filterButtons.forEach((candidate) => candidate.setAttribute('aria-pressed', String(candidate === tab)));
+      renderFeed();
+    }));
+    document.querySelectorAll('[data-copy]').forEach((control) => control.addEventListener('click', run(() =>
+      copy(byId(control.dataset.copy).textContent, 'Pairing detail'))));
+    document.querySelectorAll('[data-test]').forEach((control) => control.addEventListener('click', run(async () => {
+      await request('/api/test', 'POST', { type: control.dataset.test });
+      feedback('Test notification sent.');
+    })));
+    for (const key of ['autoCopyOtp', 'soundEnabled']) byId(key).addEventListener('change', run(() =>
+      saveSettings({ [key]: byId(key).checked })));
+    byId('regenerate').addEventListener('click', run(async () => {
+      if (!confirm('Regenerate the key and disconnect paired phones?')) return;
+      showStatus(await request('/api/key/regenerate', 'POST'));
+      feedback('Pairing key regenerated.');
+    }));
+    byId('clear').addEventListener('click', run(async () => {
+      const previousRevision = feedRevision;
+      await request('/api/notifications', 'DELETE');
+      if (previousRevision === feedRevision) {
+        entries = [];
+        renderFeed();
+      }
+      feedback('Notification feed cleared.');
+    }));
+    renderFeed();
+    connect();
+  </script>
+</body>
+</html>

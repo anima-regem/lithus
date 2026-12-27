@@ -1,2 +1,162 @@
-# lithus
-Open source app that shows your Android notifications, OTPs and missed calls on your MacBook
+# Lithus
+
+Lithus relays notifications from your Android phone to your MacBook over local
+Wi-Fi. See missed calls and app notifications in macOS Notification Center and
+in a local dashboard, and optionally copy detected one-time codes to your
+clipboard. No cloud service or account is required.
+
+## Quickstart
+
+**On the Mac**, install Node.js 20 or newer, make sure `openssl` is available,
+and run `./mac/start-mac.command`
+from the repository root. Alternatively:
+
+```sh
+cd mac
+npm install
+npm run build
+npm start
+```
+
+The dashboard opens at <http://127.0.0.1:8766> by default. Click **Send Test OTP**
+or **Send Test Missed Call** to try it without a phone.
+
+**On Android**, open `android/` in Android Studio with JDK 17 and Android SDK
+35, then run the `app` configuration on your phone. From a configured SDK
+environment you can instead run `cd android && ./gradlew assembleDebug` and
+install `app/build/outputs/apk/debug/app-debug.apk` on your device. Lithus
+requires Android 8.0 or newer.
+
+Put both devices on the same trusted Wi-Fi network. Copy and paste the dashboard's
+pairing URI in Lithus, or enter the IP, port, pairing key, and certificate pin
+manually, then tap **Connect**. An Android QR scanner that supports custom links
+can also open the dashboard QR in Lithus. Use the Android screen's test buttons
+to try the paired connection.
+
+**For OTPs on Android 15 or newer**, open Bluetooth settings on your Mac and
+tap **Associate Mac Companion** in Lithus. In Android's system device chooser,
+select the same Mac you paired over Wi-Fi and approve the association. Then grant
+Lithus **Notification Access** and enable forwarding. If Notification Access was
+already on, turn it off and back on after association so Android refreshes the
+listener. On earlier versions, skip the Bluetooth association. Notification
+traffic still uses the encrypted Wi-Fi connection, not Bluetooth.
+
+The Android debug APK built on Linux and installed and opened on an Android 15
+(API 35) emulator. Test SMS notifications from Google Messages arrived with the
+OTP redacted before association and with the full code afterward. The test used
+a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
+phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
+bypasses Notification Access and does not verify Android's redaction behavior.
+
+## Architecture and protocol
+
+The Android notification listener forwards new notifications while forwarding
+is enabled and the Mac is connected. Ongoing, foreground-service, group
+summary, and Lithus notifications are excluded. The phone does not backfill
+or persist notifications while offline. The companion classifies notifications,
+keeps the latest 200 in memory, and updates the local dashboard in real time.
+Muting an app by package name suppresses its native alert and clipboard
+effects, but leaves its notifications in the feed.
+
+**Pairing URI:** `lithus://<ip>:<port>?key=<key>&pin=<pin>`. Both parameters
+are 43-character unpadded base64url values: a random 32-byte pairing key and
+the SHA-256 fingerprint of the Mac's TLS certificate in DER encoding. Get
+the QR or URI directly from the dashboard on your Mac and keep the key
+private. Existing installations using a token must pair again.
+
+**Listeners:** The LAN listener uses TLS 1.2 or newer on `8765` by default
+(`PORT`). Android authenticates the Mac by enforcing the certificate pin
+from pairing before sending application data. The plain HTTP dashboard
+listens only on `127.0.0.1:8766` by default (`DASHBOARD_PORT`). The TLS
+listener rejects dashboard/admin routes; the dashboard listener rejects
+device traffic.
+
+**WebSocket paths:**
+
+- `wss://<ip>:<port>/ws/device?deviceName=<urlEncodedName>` accepts Android
+  clients on the TLS listener. The key is never sent in the URL or headers.
+- `/ws/dashboard` is loopback-only. It receives
+  `{"type":"notification","payload":<feed entry>}`,
+  `{"type":"devices","payload":<array of {id,name}>}`,
+  `{"type":"status","payload":<status>}`, and `{"type":"cleared"}`.
+  Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
+  the incoming payload.
+
+The device handshake is `{"type":"challenge","nonce":"…"}` (Mac to phone),
+`{"type":"auth","proof":"…"}` (phone to Mac), then `{"type":"auth_ok"}`.
+The nonce is 16 random bytes in standard base64; the proof is standard
+base64 HMAC-SHA256 of those raw nonce bytes using the pairing key. The Mac
+allows 10 seconds to authenticate and uses close code `4001` for rejected
+auth, timeout, or key rotation.
+
+After auth, both peers send
+`{"type":"enc","seq":1,"iv":"…","ct":"…"}`. Each direction starts
+its own counter at 1; recipients reject a sequence that does not
+strictly increase. AES-256-GCM uses a fresh random 12-byte IV and the
+UTF-8 decimal sequence as additional authenticated data. `iv` and `ct`
+use standard base64; `ct` appends the 16-byte tag to the ciphertext.
+Cleartext, tampered, and replayed frames are rejected with `4003`.
+
+Example plaintext inside the encrypted frame:
+
+```json
+{
+  "type": "notification",
+  "payload": {
+    "appName": "Messages",
+    "packageName": "com.google.android.apps.messaging",
+    "title": "Example",
+    "text": "Your verification code is 482716.",
+    "timestamp": 1712345678900
+  }
+}
+```
+
+`timestamp` is Unix epoch milliseconds; the server uses the receipt time if it
+is absent. Android sends `{"type":"ping"}` to check the connection, and the
+server responds with `{"type":"pong"}`. Invalid device messages receive
+`{"type":"error","error":"Invalid device message"}`.
+
+**HTTP endpoints** (loopback-only except `POST /api/notify`):
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /` | Serve the offline dashboard. |
+| `GET /api/status` | Get `name`, `version`, `lanIp`, `port`, `dashboardPort`, `pairingUri`, `key`, `pin`, `qrSvg`, `connectedDevices`, and `settings`. |
+| `POST /api/settings` | Update any of `autoCopyOtp`, `soundEnabled`, or `mutedApps` (array of package names). |
+| `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
+| `GET /api/notifications` | Read the recent feed, newest received first. |
+| `DELETE /api/notifications` | Clear the feed. |
+| `POST /api/notify` | TLS LAN only. Ingest an encrypted notification payload with `{ts, nonce, iv, ct}` (below). |
+| `POST /api/test` | Generate a sample with `{"type":"otp"}` or `{"type":"missed_call"}`. |
+
+For HTTPS ingestion, `ts` is epoch milliseconds and `nonce` is 16 random
+bytes in standard base64. Encrypt only the notification payload object
+with AES-256-GCM, using UTF-8 `${ts}:${nonce}` as AAD and the same
+IV, ciphertext, and tag format as WebSocket frames. The Mac rejects
+requests outside a 60-second clock window, recently reused nonces, and
+failed authentication with HTTP `401`. Clients must verify the pinned Mac
+certificate before sending.
+
+Classification checks OTPs first: a 4–8 digit code in login, verification,
+one-time code, PIN, or similar context (excluding likely currency, year,
+and phone numbers). Next it checks missed calls by known Android dialer
+package or “missed call” text, then checks common messaging apps. Categories
+are `otp`, `missed_call`, `message`, and `other`.
+
+## Privacy and local network
+
+Android Notification Access is broad: relay only from your own phone to a
+Mac you control. Android 15+ [redacts detected OTPs from untrusted notification
+listeners](https://developer.android.com/about/versions/15/behavior-changes-all)
+and exempts apps with a Companion Device Manager association. If you cannot
+associate your Mac, expect detected OTPs to be redacted; Lithus cannot recover
+content Android withholds. The Mac dashboard and
+settings are available only on loopback. Pinned TLS protects the LAN traffic
+and authenticates the Mac; the pairing key authenticates notification senders.
+Never share the pairing URI or QR: anyone holding the key can send
+notifications. Regenerate the key if it was exposed and pair your phones
+again. Lithus is designed for local networks, not internet exposure.
+The OTP clipboard setting is on by default and can be disabled in the dashboard.
+
+MIT licensed. See [LICENSE](LICENSE).
