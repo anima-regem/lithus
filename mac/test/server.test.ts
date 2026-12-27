@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes, X509Certificate } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get } from "node:http";
 import { Agent, request as https } from "node:https";
@@ -9,6 +9,7 @@ import os, { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
+import { createAppSharing, type AppSharingController } from "../src/appSharing.js";
 import { createLithusServer } from "../src/server.js";
 import { open, seal } from "../src/crypto.js";
 import type { DisplayNotification } from "../src/notifier.js";
@@ -18,14 +19,16 @@ const sample = {
   text: "Your verification code is 064321.", timestamp: 1712345678900,
 };
 
-async function fixture(t: TestContext, commandTimeout?: number) {
+async function fixture(t: TestContext, appSharing?: AppSharingController, commandTimeout?: number) {
   const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
   t.after(() => rm(configDir, { recursive: true, force: true }));
   const effects: DisplayNotification[] = [];
   const server = createLithusServer({ port: 0, dashboardPort: 0, configDir, lanIp: "192.0.2.5", commandTimeout,
-    notifier: async (entry) => { effects.push(entry); } });
+    notifier: async (entry) => { effects.push(entry); }, appSharing });
   const { dashboardPort, port, key, pin } = await server.start();
-  t.after(server.close);
+  let closed: Promise<void> | undefined;
+  const close = () => closed ??= server.close();
+  t.after(close);
   const http = `http://127.0.0.1:${dashboardPort}`;
   const ws = `ws://127.0.0.1:${dashboardPort}`;
   const wss = `wss://127.0.0.1:${port}`;
@@ -56,7 +59,7 @@ async function fixture(t: TestContext, commandTimeout?: number) {
     req.once("error", reject);
     req.end(body ? JSON.stringify(body) : undefined);
   });
-  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, device, lan };
+  return { api, ws, wss, agent, dashboardPort, port, key, pin, effects, device, lan, close };
 }
 
 function nextFrame(socket: WebSocket, type: string): Promise<Record<string, unknown>> {
@@ -296,6 +299,88 @@ test("protects dashboard routes and socket against nonlocal origins and host reb
   }));
 });
 
+test("app sharing routes are local and only access ADB on demand", async (t) => {
+  const serial = "emulator-5554";
+  const calls: string[] = [];
+  const controller = createAppSharing({
+    async execFile(tool, args) {
+      calls.push([tool, ...args].join(" "));
+      if (tool === "scrcpy") throw new Error("not installed");
+      if (args[0] === "devices") return `${serial} device model:Pixel_7 transport_id:1`;
+      if (args[0] === "-s") return "com.example.app/.Main\n";
+      if (args[0] === "pair") return "Successfully paired to 192.0.2.1:37777";
+      if (args[0] === "connect") return "connected to 192.0.2.1:5555";
+      return "Android Debug Bridge";
+    },
+    spawn: () => assert.fail("scrcpy should not spawn"),
+  });
+  const { api, lan, ws } = await fixture(t, controller);
+  const socket = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(socket, "app_windows"), []);
+  const mutations = {
+    pair: { hostPort: "192.0.2.1:37777", code: "012345" },
+    connect: { hostPort: "192.0.2.1:5555" },
+    open: { serial, packageName: "com.example.app" },
+    close: { id: "unknown" },
+  };
+  for (const [verb, body] of Object.entries(mutations)) {
+    assert.equal(await lan("/api/apps/" + verb, body), 403);
+    assert.equal((await api("/api/apps/" + verb, "POST", body, { Origin: "https://elsewhere.example" })).status, 403);
+  }
+  assert.equal(await lan("/api/apps/status"), 403);
+  assert.equal(await lan("/api/apps/list?serial=" + serial), 403);
+  assert.equal((await api("/api/apps/list")).status, 400);
+  assert.equal((await api("/api/apps/pair", "POST", { ...mutations.pair, code: 12345 })).status, 400);
+  assert.equal((await api("/api/apps/connect", "POST", [])).status, 400);
+  assert.equal((await api("/api/apps/open", "POST", { serial, packageName: null })).status, 400);
+  assert.equal((await api("/api/apps/close", "POST", { id: "" })).status, 400);
+  assert.equal((await api("/api/apps/close", "POST", mutations.close)).status, 404);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await (await api("/api/apps/status")).json(), {
+    adbAvailable: true, scrcpyAvailable: false, supportsAppWindows: false,
+    devices: [{ serial, state: "device", model: "Pixel_7", transport: "1" }], windows: [],
+  });
+  assert.deepEqual(await (await api("/api/apps/list?serial=" + serial)).json(), [
+    { packageName: "com.example.app", label: "App" },
+  ]);
+  assert.deepEqual(await (await api("/api/apps/pair", "POST", mutations.pair)).json(), { message: "Phone paired." });
+  assert.deepEqual(await (await api("/api/apps/connect", "POST", mutations.connect)).json(), { message: "Phone connected." });
+  assert.equal((await api("/api/apps/open", "POST", mutations.open)).status, 503);
+});
+
+test("broadcasts live app windows, seeds new dashboards, and terminates windows on shutdown", async (t) => {
+  const signals: (string | number | undefined)[] = [];
+  const controller = createAppSharing({
+    execFile: async (tool) => tool === "scrcpy" ? "scrcpy 3.3.4" : "35",
+    spawn: () => Object.assign(new EventEmitter(), {
+      pid: 1234,
+      kill: (signal?: string | number) => { signals.push(signal); return true; },
+    }),
+  });
+  const { api, ws, close } = await fixture(t, controller);
+  const dashboard = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(dashboard, "app_windows"), []);
+
+  const opening = nextMessage(dashboard, "app_windows");
+  const response = await api("/api/apps/open", "POST", { serial: "emulator-5554", packageName: "com.example.test" });
+  assert.equal(response.status, 200);
+  const window = await response.json();
+  assert.deepEqual(await opening, [window]);
+  assert.equal(window.pid, 1234);
+
+  const secondDashboard = new WebSocket(ws + "/ws/dashboard");
+  assert.deepEqual(await nextMessage(secondDashboard, "app_windows"), [window]);
+  const closing = nextMessage(dashboard, "app_windows");
+  assert.deepEqual(await (await api("/api/apps/close", "POST", { id: window.id })).json(), { closed: true });
+  assert.deepEqual(await closing, []);
+  assert.deepEqual(signals, ["SIGTERM"]);
+
+  assert.equal((await api("/api/apps/open", "POST", { serial: "emulator-5554" })).status, 200);
+  await close();
+  assert.deepEqual(signals, ["SIGTERM", "SIGTERM"]);
+  assert.deepEqual(controller.listWindows(), []);
+});
+
 test("rotating the key sends a status update and invalidates paired devices", async (t) => {
   const { api, ws, key, pin, device, lan } = await fixture(t);
   const dashboard = new WebSocket(ws + "/ws/dashboard");
@@ -366,7 +451,7 @@ test("replies and declines reach the phone only as encrypted frames", async (t) 
 });
 
 test("closed, refused and unconfirmed actions are reported", async (t) => {
-  const context = await fixture(t, 200);
+  const context = await fixture(t, undefined, 200);
   const { dashboard, send, notify, command } = await pairedPhone(context);
   const reply = (id: string, text = "Hello") => context.api("/api/reply", "POST", { id, text });
   await notify({ replyId: "r1" });
