@@ -183,15 +183,15 @@ Notifications are classified in strict priority order:
 - **Linux (`linux`):**
   - Runs `notify-send --app-name=Lithus -- <title> <body>` with XML entity escaping (`&`, `<`, `>`). Clipboard auto-copy is not performed on Linux.
 
-## 9. Security Model & v0.1 Limitations
+## 9. Security Model & v0.1 Encryption Status
 
-- **Threat model (v0.1):** Assumes a trusted private LAN (home/office Wi-Fi).
+- **Threat model (v0.1):** LAN-only communication between paired Android phone and MacBook.
 - **Protections implemented:**
   - Dashboard and settings/token endpoints are strictly loopback-only with Host/Origin checks and CSP.
   - 128-bit pairing token with constant-time validation and instant revocation.
   - Strict input validation and 16 KiB payload caps on all HTTP and WebSocket inputs.
   - `execFile` used for `osascript`, `pbcopy`, and `notify-send` to prevent shell injection.
   - Config file stored with `0600` permissions in a `0700` directory; no notification content written to disk.
-- **Known v0.1 limitations:**
-  - No TLS/WSS encryption on LAN traffic (planned for v0.2).
-  - Do not expose port `8765` to the public internet or use on untrusted public Wi-Fi.
+- **Phone-to-Mac LAN encryption (in progress for v0.1):**
+  - Transport/payload encryption between the Android app and Mac companion is in scope for v0.1 and currently being implemented (not yet finalized). Protocol, key-exchange, and cipher details will be filled in here once settled.
+  - Until encryption lands, do not expose port `8765` to the public internet or use on untrusted public Wi-Fi.

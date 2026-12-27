@@ -69,7 +69,7 @@ Existing alternatives each carry trade-offs:
 - **Security (v0.1 baseline):**
   - 128-bit random hex pairing token stored in `~/.lithus/config.json` (`0600` file permissions, `0700` directory).
   - Constant-time token comparison (`timingSafeEqual`); regenerating the token immediately disconnects all paired devices.
-  - **Known v0.1 limitation:** LAN traffic between phone and Mac is unencrypted HTTP/WebSocket. Lithus v0.1 is intended for trusted private networks only and must not be exposed to the internet.
+  - **Phone-to-Mac LAN encryption (in progress for v0.1):** Encryption between the Android phone and Mac companion is in scope for v0.1 and currently being implemented; exact protocol details will be documented once finalized. Until it lands, use Lithus only on trusted private networks and do not expose its port to the internet.
 - **Compatibility:**
   - Mac Companion: macOS with Node.js 20+ (Linux supported for dashboard + `notify-send`).
   - Android Companion: Android 8.0 (API 26) or newer.
@@ -86,8 +86,8 @@ Existing alternatives each carry trade-offs:
 
 | Phase | Scope |
 |---|---|
-| **v0.1 (Current)** | LAN WebSocket + HTTP ingest, OTP extraction & auto-copy, missed call / message / other classification, Mac local dashboard + Notification Center, QR pairing, Android `NotificationListenerService` app. |
-| **v0.2** | End-to-end encryption / TLS over LAN (safe on untrusted Wi-Fi), mDNS/Bonjour auto-discovery, native macOS menu bar app (no browser tab required). |
+| **v0.1 (Current)** | LAN WebSocket + HTTP ingest, phone-to-Mac LAN encryption *(in progress)*, OTP extraction & auto-copy, missed call / message / other classification, Mac local dashboard + Notification Center, QR pairing, Android `NotificationListenerService` app. |
+| **v0.2** | mDNS/Bonjour auto-discovery, native macOS menu bar app (no browser tab required). |
 | **v0.3** | Two-way notification dismissal, inline quick reply for messaging apps, customizable OTP rules and per-category sound/mute preferences. |
 
 ## 8. Success Criteria (v0.1)
