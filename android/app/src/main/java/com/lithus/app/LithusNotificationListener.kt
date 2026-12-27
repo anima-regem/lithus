@@ -45,7 +45,7 @@ class LithusNotificationListener : NotificationListenerService() {
         val appName = resolveAppName(sbn.packageName)
         val replyId = replyAction(notification)?.let { register(sbn, conversationIdentity(notification), call = false).id }
         if (LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime, replyId = replyId)) {
-            forwardAppIcon(sbn.packageName)
+            forwardAppIcon(sbn)
         }
     }
 
@@ -61,13 +61,19 @@ class LithusNotificationListener : NotificationListenerService() {
         val sent = LithusRelayClient.sendNotification(
             appName, sbn.packageName, title, text, sbn.postTime, callId = registration.id,
         )
-        if (sent) forwardAppIcon(sbn.packageName) else registry.remove(sbn.key)
+        if (sent) forwardAppIcon(sbn) else registry.remove(sbn.key)
     }
 
-    private fun forwardAppIcon(packageName: String) {
+    private fun forwardAppIcon(sbn: StatusBarNotification) {
+        val packageName = sbn.packageName
         if (!LithusRelayClient.canSendIcon(packageName)) return
         try {
-            val icon = AppIconEncoder.encode(packageManager.getApplicationIcon(packageName)) ?: return
+            val drawable = try {
+                packageManager.getApplicationIcon(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+                sbn.notification.smallIcon?.loadDrawable(this)
+            } ?: return
+            val icon = AppIconEncoder.encode(drawable) ?: return
             LithusRelayClient.sendAppIcon(packageName, icon)
         } catch (_: Exception) {
             // Icon delivery is optional; the notification was already forwarded.
