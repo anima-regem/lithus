@@ -56,7 +56,7 @@ export function classifyNotification(notification: IncomingNotification): Classi
   const otpCode = extractOtp(title, text);
   if (otpCode) return { category: "otp", otpCode };
   const app = packageName.toLowerCase();
-  if (dialers.has(app) || /\bmissed\s+call/i.test(`${title} ${text}`)) return { category: "missed_call" };
+  if (dialers.has(app) || /\bmissed\s+calls?\b/i.test(`${title} ${text}`)) return { category: "missed_call" };
   if (messengers.has(app) || messengerNames.test(appName)) return { category: "message" };
   return { category: "other" };
 }

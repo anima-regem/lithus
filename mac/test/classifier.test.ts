@@ -65,6 +65,12 @@ test("detects missed calls by known dialer package or notification text", () => 
   })), { category: "missed_call" });
 });
 
+test("matches missed calls as complete words", () => {
+  assert.deepEqual(classifyNotification(sample({ title: "2 missed calls" })), { category: "missed_call" });
+  assert.deepEqual(classifyNotification(sample({ appName: "WhatsApp", text: "I missed calling you yesterday" })),
+    { category: "message" });
+});
+
 test("recognizes common message apps by package or app name", () => {
   assert.deepEqual(classifyNotification(sample({
     packageName: "org.thoughtcrime.securesms", text: "Hello!",
