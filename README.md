@@ -68,7 +68,9 @@ wake locks for these features.
 
 ## App sharing to Mac
 
-Install the open-source ADB and scrcpy tools on your Mac:
+The universal Lithus Mac DMG includes adb and scrcpy for Apple silicon and
+Intel. There are no extra tools to install. If you're running Lithus from
+source, install adb and scrcpy on your `PATH`, for example with Homebrew:
 
 ```sh
 brew install scrcpy android-platform-tools

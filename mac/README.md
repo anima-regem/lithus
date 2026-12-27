@@ -18,7 +18,10 @@ connected phone.
 
 ## App windows
 
-Install ADB and scrcpy on the Mac with `brew install scrcpy android-platform-tools`.
+The universal Mac DMG bundles adb and scrcpy for Apple silicon and Intel,
+so no separate installation is needed. When running from source, install
+both tools on your `PATH`, for example with `brew install scrcpy android-platform-tools`.
+
 App-specific virtual displays require Android 10+ and scrcpy 3.0+. Enable Android
 **Developer Options** once, then turn on **USB debugging** and authorize the
 Mac over a data cable, or set up **Wireless debugging** on Android 11 or
