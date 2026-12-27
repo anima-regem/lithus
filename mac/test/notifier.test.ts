@@ -28,6 +28,17 @@ test("respects sound and auto-copy settings and does not copy non-OTP notificati
   assert.equal(calls[1][0], "osascript");
 });
 
+test("native notifications skip AppleScript while respecting OTP auto-copy", async () => {
+  const calls: unknown[] = [];
+  const notify = createNotifier({
+    platform: "darwin", nativeNotifications: true, runner: async (...args) => { calls.push(args); },
+  });
+  await notify(notification, settings);
+  await notify(notification, { ...settings, autoCopyOtp: false });
+  await notify({ ...notification, category: "missed_call", otpCode: undefined }, settings);
+  assert.deepEqual(calls, [["pbcopy", [], "042716"]]);
+});
+
 test("Linux falls back without throwing or logging notification contents", async () => {
   const messages: string[] = [];
   const calls: unknown[] = [];

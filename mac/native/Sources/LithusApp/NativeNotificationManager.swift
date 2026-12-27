@@ -1,0 +1,128 @@
+import AppKit
+import LithusCore
+import Observation
+import UserNotifications
+
+@MainActor
+@Observable
+final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegate {
+    private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    var isAvailable: Bool { center != nil }
+    @ObservationIgnored var onOpen: (() -> Void)?
+    @ObservationIgnored var onError: ((String) -> Void)?
+    private let store: LithusStore
+    private let center: UNUserNotificationCenter?
+
+    init(store: LithusStore) {
+        self.store = store
+        if Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil {
+            center = UNUserNotificationCenter.current()
+        } else {
+            center = nil
+        }
+        super.init()
+        center?.delegate = self
+        let copy = UNNotificationAction(identifier: "COPY_OTP", title: "Copy Code")
+        let reply = UNTextInputNotificationAction(identifier: "REPLY", title: "Reply", options: [],
+                                                  textInputButtonTitle: "Send", textInputPlaceholder: "Write a reply…")
+        let decline = UNNotificationAction(identifier: "DECLINE_CALL", title: "Decline Call", options: .destructive)
+        center?.setNotificationCategories([
+            UNNotificationCategory(identifier: "LITHUS_OTP", actions: [copy], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "LITHUS_MESSAGE", actions: [reply], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "LITHUS_CALL", actions: [decline], intentIdentifiers: []),
+        ])
+    }
+
+    func refreshAuthorization() async {
+        guard let center else { return }
+        authorizationStatus = await center.notificationSettings().authorizationStatus
+    }
+
+    func requestAuthorization() async throws {
+        guard let center else { return }
+        _ = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+        await refreshAuthorization()
+    }
+
+    func openSystemSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func deliver(_ entry: FeedEntry, soundEnabled: Bool) async {
+        guard let center, !entry.muted else { return }
+        await refreshAuthorization()
+        guard [.authorized, .provisional].contains(authorizationStatus) else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = entry.appName
+        content.subtitle = entry.title
+        content.body = entry.text
+        if entry.title.isEmpty && entry.text.isEmpty { content.body = "New notification" }
+        content.sound = soundEnabled ? .default : nil
+        var info = ["packageName": entry.packageName]
+        info["otpCode"] = entry.otpCode
+        info["replyId"] = entry.replyId
+        info["callId"] = entry.callId
+        content.userInfo = info
+        if entry.callId != nil {
+            content.categoryIdentifier = "LITHUS_CALL"
+        } else if entry.otpCode != nil {
+            content.categoryIdentifier = "LITHUS_OTP"
+        } else if entry.replyId != nil {
+            content.categoryIdentifier = "LITHUS_MESSAGE"
+        }
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lithus-notif-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        if let icon = try? await store.iconCache.icon(for: entry.packageName, appName: entry.appName) {
+            do {
+                try FileManager.default.copyItem(at: icon.pngURL, to: tempURL)
+                content.attachments = [try UNNotificationAttachment(identifier: "app-icon", url: tempURL, options: nil)]
+            } catch {}
+        }
+
+        do {
+            try await center.add(UNNotificationRequest(identifier: entry.id, content: content, trigger: nil))
+        } catch {
+            onError?("Could not deliver the macOS notification: \(error.localizedDescription)")
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        await handle(action: response.actionIdentifier, otp: info["otpCode"] as? String,
+                     replyID: info["replyId"] as? String, text: (response as? UNTextInputNotificationResponse)?.userText,
+                     callID: info["callId"] as? String)
+    }
+
+    private func handle(action: String, otp: String?, replyID: String?, text: String?, callID: String?) async {
+        do {
+            switch action {
+            case "COPY_OTP":
+                if let otp { copyToClipboard(otp) }
+            case "REPLY":
+                if let replyID, let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    try await store.reply(id: replyID, text: text)
+                }
+            case "DECLINE_CALL":
+                if let callID { try await store.decline(id: callID) }
+            case UNNotificationDefaultActionIdentifier:
+                onOpen?()
+            default:
+                break
+            }
+        } catch {
+            onOpen?()
+            onError?(error.localizedDescription)
+        }
+    }
+}

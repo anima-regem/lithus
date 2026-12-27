@@ -104,10 +104,11 @@ install_scrcpy aarch64 arm64 d17e8898825532316eb8b15fb1cd2a2c23059d621b1d5ff5918
 install_scrcpy x86_64 x86_64 52abe47b42f851d0514c123fee6973e7973603a4f9fa61edadc77aac710daecc
 install_scrcpy_notices
 
-sdk="$(xcrun --sdk macosx --show-sdk-path)"
 for arch in arm64 x86_64; do
-  xcrun swiftc -O -sdk "$sdk" -target "$arch-apple-macos12.0" \
-    packaging/LithusLauncher.swift -o "$work/Lithus-$arch"
+  build_args=(--package-path "$mac_dir/native" --scratch-path "$work/swift-$arch" -c release --arch "$arch")
+  swift build "${build_args[@]}" --product LithusApp
+  binary_dir="$(swift build "${build_args[@]}" --show-bin-path)"
+  cp "$binary_dir/LithusApp" "$work/Lithus-$arch"
 done
 xcrun lipo -create "$work/Lithus-x86_64" "$work/Lithus-arm64" -output "$bundle/MacOS/Lithus"
 xcrun swift packaging/GenerateIcon.swift "$iconset"

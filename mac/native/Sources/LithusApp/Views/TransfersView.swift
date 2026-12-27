@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct TransfersView: View {
+    @Environment(AppContext.self) private var context
+    @State private var link = ""
+    @State private var dropHighlighted = false
+    @State private var fileSending = false
+
+    var body: some View {
+        GlassSectionHeader(title: "Transfers", subtitle: "Send files, links, and clipboard text between your devices.", isPaneTitle: true)
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(title: "Files")
+            VStack(spacing: 8) {
+                Image(systemName: "arrow.down.document").font(.system(size: 27)).foregroundStyle(GlassTheme.secondaryText)
+                Text(fileSending ? "Sending files…" : "Drop files here").font(GlassTheme.rowTitle)
+                Button("Choose File…", action: chooseFile).disabled(fileSending)
+            }
+            .frame(maxWidth: .infinity, minHeight: 110)
+            .background(dropHighlighted ? GlassTheme.focus.opacity(0.17) : Color.clear, in: .rect(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(GlassTheme.focus, style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                    .allowsHitTesting(false)
+            }
+            .onDrop(of: [.fileURL], isTargeted: $dropHighlighted, perform: handleDrop)
+        }
+        .modifier(ReadingCard())
+
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(title: "Link and clipboard")
+            HStack {
+                TextField("Paste an https:// link", text: $link).onSubmit(sendLink)
+                    .accessibilityLabel("Link")
+                    .modifier(ReadingField())
+                Button("Send Link", action: sendLink).disabled(trimmedLink.isEmpty)
+            }
+            HStack {
+                Button("Send Clipboard", systemImage: "clipboard") {
+                    context.perform("Clipboard sent.") { try await context.store.sendClipboard() }
+                }
+                Spacer()
+                Toggle("Auto-send Clipboard", isOn: Binding(get: { context.store.settings?.autoSendClipboard ?? false },
+                    set: { context.setSetting(\.autoSendClipboard, to: $0) }))
+                    .disabled(context.store.settings == nil || context.savingSettings)
+            }
+        }
+        .modifier(ReadingCard())
+
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(title: "Recent Received")
+            if context.store.receivedItems.isEmpty {
+                Text("Nothing received yet.").foregroundStyle(GlassTheme.secondaryText)
+            } else {
+                ForEach(context.store.receivedItems) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(item.title).font(GlassTheme.rowTitle)
+                            Spacer()
+                            Text(item.timestamp, style: .relative).font(GlassTheme.timestamp).foregroundStyle(GlassTheme.secondaryText)
+                        }
+                        Text(item.text).foregroundStyle(GlassTheme.secondaryText).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .modifier(ReadingCard())
+    }
+
+    private var trimmedLink: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func sendLink() {
+        let value = trimmedLink
+        guard !value.isEmpty else { return }
+        context.perform("Link sent.") {
+            try await context.store.sendLink(url: value)
+            if trimmedLink == value { link = "" }
+        }
+    }
+
+    private func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.begin { response in
+            if response == .OK { sendFiles(panel.urls) }
+        }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !files.isEmpty, !fileSending else { return false }
+        fileSending = true
+        context.perform {
+            defer { fileSending = false }
+            for provider in files {
+                let data = try await provider.loadDataRepresentation(for: .fileURL)
+                guard let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL else {
+                    throw CocoaError(.fileReadInvalidFileName)
+                }
+                try await context.store.sendFile(url: url)
+            }
+            context.notice = files.count == 1 ? "File sent." : "\(files.count) files sent."
+        }
+        return true
+    }
+
+    private func sendFiles(_ urls: [URL]) {
+        guard !urls.isEmpty, !fileSending else { return }
+        fileSending = true
+        context.perform {
+            defer { fileSending = false }
+            for url in urls { try await context.store.sendFile(url: url) }
+            context.notice = urls.count == 1 ? "File sent." : "\(urls.count) files sent."
+        }
+    }
+}
+
+private extension NSItemProvider {
+    func loadDataRepresentation(for type: UTType) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            _ = loadDataRepresentation(forTypeIdentifier: type.identifier) { data, error in
+                if let data {
+                    continuation.resume(returning: data)
+                } else {
+                    continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown))
+                }
+            }
+        }
+    }
+}
