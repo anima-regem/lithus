@@ -10,9 +10,25 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-Android compilation has not been run on the Linux development VM, which does not
-have the Android SDK installed. The app has not been run on an emulator or phone.
-Unredacted OTP delivery on Android 15+ is not verified on an emulator or device.
+The debug APK was built on Linux and installed and opened on an Android 15
+(API 35) emulator. An injected SMS generated a Google Messages notification that
+Android redacted before association. After approving a second emulator as the
+Bluetooth companion and toggling Notification Access, a fresh SMS notification
+reached the encrypted Linux-hosted relay with its full OTP. Physical phone and
+Mac Bluetooth pairing have not been verified.
+
+## Share with the Mac
+
+Use **Share**, then **Send to Mac** for files, links and text. To send what you
+copied, tap **Send clipboard to Mac** or its Quick Settings tile. Items from the
+Mac arrive while Lithus is connected; grant Notification Access to stay
+connected in the background. Allow notifications so links and files from the
+Mac can be shown.
+
+Sharing was checked on an Android 15 (API 35) emulator against the Mac server
+running on Linux: links, text and a file to the Mac; clipboard both ways; files
+and links to the phone; the Quick Settings tile; and holding Mac copies while
+the screen was off. It has not been run on a physical phone or against macOS.
 
 ## Try pairing and forwarding
 

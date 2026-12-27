@@ -78,11 +78,14 @@ function parseNotification(value: unknown): IncomingNotification {
 async function readJson(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     length += chunk.length;
-    if (length <= limit) chunks.push(chunk);
+    if (length > limit) {
+      request.pause();
+      throw new RequestError(413, "Request body too large");
+    }
+    chunks.push(chunk);
   }
-  if (length > limit) throw new RequestError(413, "Request body too large");
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
@@ -102,7 +105,7 @@ export function createLithusServer({
   configDir = defaultConfigDir(),
   port,
   dashboardPort = 8766,
-  lanIp = getLanIp(),
+  lanIp: lanIpOverride,
   notifier = createNotifier(),
   downloadDir = join(homedir(), "Downloads"),
   clipboard = createClipboard(),
@@ -135,6 +138,7 @@ export function createLithusServer({
     const activePort = typeof address === "object" && address ? address.port : listeningPort;
     const localAddress = server.address();
     const localPort = typeof localAddress === "object" && localAddress ? localAddress.port : dashboardPort;
+    const lanIp = lanIpOverride ?? getLanIp();
     const { key } = config;
     const pin = identity.pin;
     const pairingUri = `lithus://${lanIp}:${activePort}?key=${key}&pin=${pin}`;
@@ -441,7 +445,7 @@ export function createLithusServer({
       case "POST /api/send/file": {
         const name = url.searchParams.get("name");
         if (!name) throw new RequestError(400, "Missing file name");
-        await sendFile(name, request);
+        await sendFile(name, request.iterator({ destroyOnReturn: false }));
         json(response, 200, {});
         break;
       }
@@ -464,9 +468,12 @@ export function createLithusServer({
   const respond = (lan: boolean) => (request: IncomingMessage, response: ServerResponse) => {
     void handle(request, response, lan).catch((error: unknown) => {
       if (response.headersSent || response.destroyed) return;
-      request.resume();
-      if (error instanceof RequestError) json(response, error.status, { error: error.message });
-      else {
+      if (error instanceof RequestError) {
+        if (error.status === 413) response.setHeader("Connection", "close");
+        else request.resume();
+        json(response, error.status, { error: error.message });
+      } else {
+        request.resume();
         console.warn("Lithus could not complete a request.");
         json(response, 500, { error: "Internal server error" });
       }

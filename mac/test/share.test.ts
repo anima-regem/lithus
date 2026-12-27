@@ -169,6 +169,12 @@ test("sends links, the clipboard and files to the phone", async (t) => {
   await phone.next();
   phone.send({ type: "failed", id });
   assert.equal((await refused).status, 502);
+
+  // Refused while most of a large upload is still unread.
+  const cut = api("/api/send/file?name=big", new Uint8Array(8 * 1024 * 1024));
+  while ((await phone.next()).type !== "file_start");
+  phone.send({ type: "failed", id: (await phone.next()).id });
+  assert.equal((await cut).status, 502);
 });
 
 test("mirrors Mac copies to the phone only while it is wanted and the screen is on", async (t) => {

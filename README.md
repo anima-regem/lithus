@@ -3,7 +3,8 @@
 Lithus relays notifications from your Android phone to your MacBook over local
 Wi-Fi. See missed calls and app notifications in macOS Notification Center and
 in a local dashboard, and optionally copy detected one-time codes to your
-clipboard. No cloud service or account is required.
+clipboard. Send files, links and copied text between the two in either direction.
+No cloud service or account is required.
 
 ## Quickstart
 
@@ -41,9 +42,38 @@ already on, turn it off and back on after association so Android refreshes the
 listener. On earlier versions, skip the Bluetooth association. Notification
 traffic still uses the encrypted Wi-Fi connection, not Bluetooth.
 
-Android 15+ OTP delivery through Notification Access has not been verified on an
-emulator or physical device. The built-in test OTP bypasses Notification Access
-and only verifies the relay, not Android's OTP-redaction behavior.
+The Android debug APK built on Linux and installed and opened on an Android 15
+(API 35) emulator. Test SMS notifications from Google Messages arrived with the
+OTP redacted before association and with the full code afterward. The test used
+a second emulator as the Bluetooth companion and a Linux-hosted relay. Physical
+phone and Mac Bluetooth pairing have not been verified. The built-in test OTP
+bypasses Notification Access and does not verify Android's redaction behavior.
+
+## Files, links and clipboard
+
+| | How |
+| --- | --- |
+| Phone to Mac: files, links, text | **Share** in any app, then **Send to Mac**. |
+| Phone to Mac: clipboard | Tap **Send clipboard to Mac** in Lithus or add its Quick Settings tile. Android only lets the app on screen read the clipboard, so this cannot be automatic. |
+| Mac to phone: clipboard | Automatic for text you copy while the phone is connected (turn off in the dashboard), or **Send Clipboard**. |
+| Mac to phone: files, links | **Send to phone** in the dashboard. |
+
+Files land in `~/Downloads` on the Mac and in Downloads on Android 10 or newer
+(Lithus's own download folder on older versions). Existing files are never
+overwritten. Links shared from the phone open in the Mac's browser; links and
+files from the Mac arrive as phone notifications that open on tap. Shared text
+that is not a single web link goes to the Mac clipboard. Clipboard sharing is
+text only, up to 100,000 characters. Copies marked concealed or transient, as
+password managers do, are not sent automatically.
+
+The phone receives from the Mac only while it is connected. Grant Lithus
+**Notification Access** to keep that connection while the app is in the
+background. Sharing to the Mac reconnects by itself.
+
+Sharing adds no timers, polling or services on the phone. The Mac watches its
+clipboard only while a phone is connected, and while the phone's screen is off
+it holds the latest copy until the screen turns on. Battery use has not been
+measured.
 
 ## Architecture and protocol
 
@@ -75,7 +105,8 @@ device traffic.
 - `/ws/dashboard` is loopback-only. It receives
   `{"type":"notification","payload":<feed entry>}`,
   `{"type":"devices","payload":<array of {id,name}>}`,
-  `{"type":"status","payload":<status>}`, and `{"type":"cleared"}`.
+  `{"type":"status","payload":<status>}`,
+  `{"type":"received","payload":{title,text}}`, and `{"type":"cleared"}`.
   Feed entries add `id`, `category`, `muted`, and, for OTPs, `otpCode` to
   the incoming payload.
 
@@ -114,13 +145,32 @@ is absent. Android sends `{"type":"ping"}` to check the connection, and the
 server responds with `{"type":"pong"}`. Invalid device messages receive
 `{"type":"error","error":"Invalid device message"}`.
 
+Sharing uses the same encrypted frames. Each item has an `id` of up to 64
+characters:
+
+| Plaintext | Direction |
+| --- | --- |
+| `{type:"clipboard",id,text}` | Both |
+| `{type:"link",id,url}` (`http` or `https`) | Both |
+| `{type:"file_start",id,name}`, `{type:"file_chunk",id,data}`, `{type:"file_end",id,size}` | Both; `data` is up to 128 KiB in standard base64 |
+| `{type:"file_abort",id}` | Both; discard the partial file |
+| `{type:"ack",id}` | Receiver, after each chunk; at most 4 chunks are unacknowledged |
+| `{type:"done",id}` or `{type:"failed",id}` | Receiver, once the item is stored or refused |
+| `{type:"screen",on}` | Phone to Mac |
+
+Senders give up after 30 seconds without a reply. The device socket accepts
+frames up to 1 MiB.
+
 **HTTP endpoints** (loopback-only except `POST /api/notify`):
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /` | Serve the offline dashboard. |
 | `GET /api/status` | Get `name`, `version`, `lanIp`, `port`, `dashboardPort`, `pairingUri`, `key`, `pin`, `qrSvg`, `connectedDevices`, and `settings`. |
-| `POST /api/settings` | Update any of `autoCopyOtp`, `soundEnabled`, or `mutedApps` (array of package names). |
+| `POST /api/settings` | Update any of `autoCopyOtp`, `autoSendClipboard`, `soundEnabled`, or `mutedApps` (array of package names). |
+| `POST /api/send/link` | Send `{"url":"https://…"}` to connected phones. |
+| `POST /api/send/clipboard` | Send the Mac's clipboard text to connected phones. |
+| `POST /api/send/file?name=<name>` | Stream the request body to connected phones as a file. |
 | `POST /api/key/regenerate` | Reset the pairing key, disconnect phones, and return the new status. |
 | `GET /api/notifications` | Read the recent feed, newest received first. |
 | `DELETE /api/notifications` | Clear the feed. |
@@ -152,8 +202,9 @@ content Android withholds. The Mac dashboard and
 settings are available only on loopback. Pinned TLS protects the LAN traffic
 and authenticates the Mac; the pairing key authenticates notification senders.
 Never share the pairing URI or QR: anyone holding the key can send
-notifications. Regenerate the key if it was exposed and pair your phones
-again. Lithus is designed for local networks, not internet exposure.
+notifications, files, links the Mac opens, and clipboard text, and can receive
+what you copy on the Mac. Regenerate the key if it was exposed and pair your
+phones again. Lithus is designed for local networks, not internet exposure.
 The OTP clipboard setting is on by default and can be disabled in the dashboard.
 
 MIT licensed. See [LICENSE](LICENSE).
