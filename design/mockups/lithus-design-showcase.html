@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithus — Obsidian &amp; Signal</title>
+<style>
+:root {
+  color-scheme: dark;
+  --canvas:#0F1117;--secondary:#161922;--card:#1C202B;--line:rgba(255,255,255,.08);
+  --ink:#F8FAFC;--sub:#94A3B8;--muted:#64748B;--accent:#6366F1;--signal:#38BDF8;
+  --green:#10B981;--rose:#F43F5E;--amber:#F59E0B;
+  --board:#090C13;--stage:#101522;--strong:#A5B4FC;--action:#4F46E5;--edge:#303849;
+  --radius:14px;--mono:"SFMono-Regular","JetBrains Mono",Consolas,monospace;
+}
+[data-theme=light] {
+  color-scheme: light;
+  --canvas:#F6F7F9;--secondary:#ECEEF2;--card:#FFFFFF;--line:rgba(15,23,42,.08);
+  --ink:#0F172A;--sub:#475569;--muted:#94A3B8;--accent:#4F46E5;--signal:#0EA5E9;
+  --green:#059669;--rose:#E11D48;--amber:#D97706;
+  --board:#F9FAFC;--stage:#EAF0FA;--strong:#4338CA;--action:#4F46E5;--edge:#C4CDDE;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--board);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--signal);outline-offset:3px}
+button:disabled{cursor:default}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+.icon{width:17px;height:17px;flex:none;vertical-align:middle}
+.logo{width:34px;height:34px;flex:none;vertical-align:middle}
+.word{font-size:21px;font-weight:750;letter-spacing:-.9px}
+.row{display:flex;align-items:center;gap:9px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.minor{color:var(--sub)}
+.micro{font-size:11px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.label{font:700 10px/1.4 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--sub)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 16%,transparent);flex:none}
+.pill,.btn,.tab,.navitem{border:1px solid var(--line);border-radius:9px;background:var(--secondary);white-space:nowrap}
+.pill,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 10px;font-size:11px;font-weight:650}
+.pill{border-radius:999px}
+.btn .icon,.pill .icon{width:14px;height:14px}
+.btn:hover,.tab:hover,.navitem:hover{border-color:var(--strong)}
+.primary{background:var(--action);border-color:var(--action);color:white}
+.warn{color:color-mix(in srgb,var(--rose) 72%,var(--ink))}
+.tone{background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--strong)}
+.card{border:1px solid var(--line);background:var(--card);border-radius:var(--radius)}
+.badge{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);color:var(--strong);background:color-mix(in srgb,var(--accent) 13%,var(--card))}
+.badge.sky{color:color-mix(in srgb,var(--signal) 72%,var(--ink));background:color-mix(in srgb,var(--signal) 11%,var(--card))}
+.badge.red{color:color-mix(in srgb,var(--rose) 70%,var(--ink));background:color-mix(in srgb,var(--rose) 12%,var(--card))}
+.badge.green{color:color-mix(in srgb,var(--green) 70%,var(--ink));background:color-mix(in srgb,var(--green) 12%,var(--card))}
+.page{max-width:1512px;margin:auto;padding:25px 38px 24px}
+.mast{border-bottom:1px solid var(--line);padding-bottom:16px}
+.mast .label{border-left:1px solid var(--edge);padding-left:13px;margin-left:3px}
+.tabs,.seg{display:flex;gap:4px}
+.tab{padding:7px 11px;color:var(--sub);font-size:12px}
+.tab[aria-pressed=true],.navitem[aria-pressed=true],.seg .btn[aria-pressed=true]{color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--card));border-color:color-mix(in srgb,var(--accent) 36%,var(--line))}
+.mode{margin-left:10px;min-width:104px}
+.intro{padding:25px 0 22px;align-items:end}
+.intro h1{font-size:clamp(34px,4.4vw,64px);letter-spacing:-.06em;line-height:1.02;margin:7px 0 9px}
+.intro .label{color:var(--strong)}
+.intro p{color:var(--sub);font-size:15px}
+.plate{border:1px solid var(--edge);border-radius:25px;padding:21px 24px 20px;background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--accent) 16%,var(--stage)),transparent 59%),var(--stage)}
+.devices{display:grid;grid-template-columns:minmax(0,1fr) minmax(306px,336px);align-items:center;gap:26px}
+.platform{margin:0 2px 10px}
+.platform .minor{font-size:11px}
+.mac,.phone{overflow:hidden;border:1px solid var(--edge);background:var(--canvas);box-shadow:0 24px 48px #05081635}
+.mac{border-radius:18px}
+.titlebar{padding:10px 14px;background:var(--secondary);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:11px;color:var(--sub)}
+.lights{gap:6px}.lights i{width:10px;height:10px;border-radius:100%;background:#FF6059}.lights i:nth-child(2){background:#FFBD2E}.lights i:nth-child(3){background:#28C840}
+.titlebar .label{text-align:right;font-size:9px}
+.macbody{display:grid;grid-template-columns:174px minmax(0,1fr)}
+.sidebar{background:var(--secondary);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:16px}
+.sidebar .word{font-size:18px}
+.sidebar .logo{width:29px;height:29px}
+.side-device{padding:10px 9px;font-size:12px}
+.side-device .dot{width:5px;height:5px}
+.sidegroup{display:grid;gap:4px}.sidegroup .label{margin:0 6px 4px}
+.navitem{width:100%;display:flex;gap:8px;align-items:center;text-align:left;padding:6px;color:var(--sub);border-color:transparent;font-size:12px}
+.navitem .icon{width:15px;height:15px}
+.side-foot{margin-top:auto}
+.inbox{padding:19px;min-width:0}
+.inbox h2{font-size:31px;letter-spacing:-.055em;line-height:1.11;margin:3px 0 7px}
+.search{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--sub);width:min(185px,40%)}
+.search input{min-width:0;width:100%;background:none;border:0;font-size:11px}
+.spot{margin:15px 0 15px;padding:11px 12px;gap:10px;background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 14%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--accent) 27%,var(--line))}
+.spot .code{font-weight:750;font-size:25px;line-height:1.25;letter-spacing:.065em;color:var(--ink)}
+.feedhead{margin:0 0 8px}
+.seg{flex-wrap:wrap}
+.seg .btn{border-radius:999px;padding:4px 8px}
+.feed{display:grid;gap:6px}
+.notice{padding:8px 9px}
+.notice time{font-size:10px;color:var(--sub);white-space:nowrap}
+.notice-title{font-size:12px}
+.notice-info{min-width:0;flex:1}
+.notice p{font-size:11px;color:var(--sub)}
+.reply{display:flex;gap:6px;margin:6px 0 0 43px}
+.reply input{width:100%;min-width:0;background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:11px}
+.empty{padding:20px;color:var(--sub)}
+.phone{border-radius:29px;padding:0 12px;border-width:3px}
+.systembar{padding:8px 6px 3px;font-size:11px}
+.camera{width:8px;height:8px;background:#030406;border:1px solid #363b45;border-radius:50%}
+.phoneheader{padding:8px 1px 7px}
+.phoneheader .logo{width:30px;height:30px}
+.phonebody{display:grid;gap:7px;padding:4px 0 5px}
+.phonebody h2{font-size:24px;line-height:1.12;letter-spacing:-.05em;margin:2px 0 0}
+.phonecard{padding:8px 9px}
+.phonecard h3{font-size:12px}.phonecard p{font-size:11px}
+.phonecard .badge{width:30px;height:30px}
+.phonecard .btn,.phonecard .pill{padding:4px 7px}
+.stats{display:flex;gap:9px;margin:6px 0 0 39px;font-size:10px;color:var(--sub)}
+.switch{position:relative;flex:none;width:42px;height:24px;padding:0;border:1px solid var(--edge);border-radius:16px;background:var(--secondary)}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:white}
+.switch[aria-checked=true]{background:var(--action);border-color:var(--action)}
+.switch[aria-checked=true]::after{left:21px}
+.checklist{display:grid;gap:3px;margin-top:5px}
+.checkline{font-size:11px}
+.checkline .icon{width:13px;height:13px}
+.checkline .pill{font-size:10px;padding:2px 6px}
+.homebar{width:88px;height:3px;border-radius:99px;background:var(--sub);margin:4px auto 6px}
+.footer{margin-top:13px}
+.brandgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.brandblock{padding:16px 20px}
+.brandblock h3{font-size:17px;margin:3px 0 12px;letter-spacing:-.025em}
+.sizes{gap:18px;min-height:145px;align-items:end}
+.sizes>div{display:grid;justify-items:center;gap:6px}
+.lockup{width:260px;max-width:100%;height:auto;display:block;margin:-1px 0 10px}
+.minibar,.osbar{border:1px solid var(--line);border-radius:8px;background:var(--secondary);padding:7px 10px}
+.minibar .icon{width:19px;height:19px}
+.tokens{grid-column:1/-1}
+.swatches{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin-top:7px}
+.swatch{min-width:0}.swatch i{display:block;border-radius:6px;border:1px solid var(--edge);height:26px;margin:0 0 4px}
+.swatch .mono{font-size:10px}
+.type-sample{grid-column:1/-1;gap:18px}.type-sample strong{font-size:25px;letter-spacing:-.045em}
+.menuscene{min-height:485px;background:radial-gradient(ellipse at 75% 25%,color-mix(in srgb,var(--accent) 35%,var(--stage)),var(--stage) 65%);border-radius:16px;overflow:hidden}
+.osbar{border-radius:0}.popwrap{display:flex;justify-content:end;padding:14px 35px}
+.popover{width:min(355px,100%);padding:14px;display:grid;gap:8px;box-shadow:0 15px 45px #080a1640}
+.scanner{width:100%;height:467px;padding:14px 5px;display:grid;gap:10px;align-content:start}
+.viewfinder{height:243px;background:#0c111b;border:1px solid var(--edge);border-radius:14px;display:grid;place-items:center}
+.reticle{width:152px;height:152px;background:
+  linear-gradient(var(--signal),var(--signal)) center/100% 1px no-repeat,
+  conic-gradient(at 2px 2px,var(--signal) 90deg,#0000 0) 0 0/100% 100%;
+  border:2px dashed #546178;border-radius:16px}
+@media(max-width:1100px){.page{padding-inline:20px}.plate{padding-inline:15px}.devices{gap:15px;grid-template-columns:minmax(0,1fr) 306px}.macbody{grid-template-columns:140px minmax(0,1fr)}.inbox{padding:12px}.sidebar{padding-inline:8px}}
+@media(max-width:900px){.devices{grid-template-columns:1fr;justify-items:center}.device{width:100%;max-width:820px}.device.mobile{max-width:336px}.intro{align-items:start}.intro>.label,.mast .label{display:none}.swatches{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:560px){.page{padding:12px}.mast{flex-wrap:wrap}.mast .tabs{order:3;flex-basis:100%}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:none}.brandgrid{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:20px}.spot .badge,.feedhead>.label{display:none}.notice time{display:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="tile" x2="1" y2="1"><stop stop-color="#131624"/><stop offset="1" stop-color="#1E2440"/></linearGradient>
+  <linearGradient id="signal" x2="1" y2="1"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#2DD4BF"/></linearGradient>
+  <symbol id="app-logo" viewBox="0 0 512 512">
+    <path d="M136 8h240c90 0 128 38 128 128v240c0 90-38 128-128 128H136C46 504 8 466 8 376V136C8 46 46 8 136 8Z" fill="url(#tile)" stroke="#fff" stroke-opacity=".2"/>
+    <path d="M128 128h64v192h192v64H128z" fill="#fff"/>
+    <g fill="url(#signal)"><path d="M256 120a136 136 0 0 1 136 136h-32a104 104 0 0 0-104-104z"/><circle cx="280" cy="232" r="24"/></g>
+  </symbol>
+  <symbol id="mark" viewBox="0 0 64 64"><path fill="currentColor" d="M16 16h8v24h24v8H16zM32 15a17 17 0 0 1 17 17h-4a13 13 0 0 0-13-13z"/><circle fill="currentColor" cx="35" cy="29" r="3"/></symbol>
+  <symbol id="wordmark" viewBox="0 0 320 80">
+    <use href="#app-logo" x="7" y="7" width="66" height="66"/>
+    <path transform="translate(92 0)" fill="currentColor" d="M0 19h7v34h22v7H0zM34 30h7v30h-7zM37.5 17a4 4 0 1 1 0 8 4 4 0 1 1 0-8zM51 21h7v9h9v6h-9v13q0 5 5 5h4v6h-6q-10 0-10-11V36h-6v-6h6zM73 17h7v17q4-5 10-5 11 0 11 12v19h-7V42q0-7-6-7-8 0-8 8v17h-7zM108 30h7v18q0 7 6 7 8 0 8-8V30h7v30h-7v-4q-4 5-10 5-11 0-11-12zM155 29q7 0 13 4l-3 5q-5-3-10-3-5 0-5 3t8 4q11 2 11 9 0 10-13 10-8 0-15-5l4-5q6 4 11 4 6 0 6-4 0-3-8-4-11-2-11-9 0-9 12-9z"/>
+  </symbol>
+</defs></svg>
+<main class="page">
+  <header class="mast between">
+    <div class="row" id="mast-brand"></div>
+    <div class="tabs" aria-label="Showcase views">
+      <button class="tab" data-view="devices" aria-pressed="true">Side-by-side</button>
+      <button class="tab" data-view="brand" aria-pressed="false">Logo &amp; brand</button>
+      <button class="tab" data-view="menu" aria-pressed="false">Mac menu bar</button>
+    </div>
+    <button class="btn mode" id="mode" aria-label="Switch to light mode"></button>
+  </header>
+  <div class="intro between">
+    <div><div class="label" id="chapter">01 / Product surfaces</div><h1 id="headline">Same signal. Two screens.</h1><p id="lede">Your phone’s notifications, right where you work.</p></div>
+    <div class="label">Obsidian &amp; Signal &nbsp;/&nbsp; Design study</div>
+  </div>
+  <section class="plate" id="devices" aria-label="Mac and Android app mockups">
+    <div class="devices">
+      <article class="device" id="mac"></article>
+      <article class="device mobile" id="android"></article>
+    </div>
+    <footer class="footer between"><div class="label">Lithus / Interface study</div><div class="label">Local by design · Sample data</div></footer>
+  </section>
+  <section class="plate" id="brand" aria-label="Logo and brand" hidden></section>
+  <section class="plate" id="menu" aria-label="Mac menu bar mockup" hidden></section>
+</main>
+<script>
+const paths = {
+  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/>',
+  phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  bell:'<path d="M6 9a6 6 0 1 1 12 0c0 6 2 6 2 8H4c0-2 2-2 2-8m4 11a2 2 0 0 0 4 0"/>',
+  key:'<circle cx="8" cy="10" r="4"/><path d="m11 13 7 7m-2-2 3-3m-5 1 2-2"/>',
+  chat:'<path d="M20 11a8 8 0 0 1-8 8H4l1.4-3A8 8 0 1 1 20 11Z"/><path d="M8 10h8m-8 4h5"/>',
+  call:'<path d="M7 4 4 6c0 7 7 14 14 14l2-3-4-3-2 2a12 12 0 0 1-6-6l2-2-3-4Z"/>',
+  grid:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  filter:'<path d="M4 6h16M7 12h10m-7 6h4"/>',
+  search:'<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a1 1 0 0 0-1-1H6a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  shield:'<path d="m12 3 7 3v5c0 4-3 7-7 10-4-3-7-6-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  qr:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3m0 3h-3m-3 0v-3m6-3h.01"/>',
+  bolt:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+  cal:'<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-11 4h2"/>',
+  wifi:'<path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4 4 0 0 1 6 0m-3 3h.01"/>',
+  battery:'<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 10v4M6 12h9"/>',
+  arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  moon:'<path d="M20 15a8.5 8.5 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1m0-14-1 1M6 18l-1 1"/>',
+};
+const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+const logo = (name='app-logo', cls='logo', size='') => `<svg class="${cls}" ${size ? `style="width:${size}px;height:${size}px"` : ''} aria-hidden="true"><use href="#${name}"/></svg>`;
+const badge = (name, color='') => `<span class="badge ${color}">${icon(name)}</span>`;
+const brand = () => `${logo()}<strong class="word">Lithus</strong>`;
+const connected = () => '<span class="pill"><i class="dot"></i>Connected</span>';
+const filters = [['All','bell'],['OTPs','key'],['Messages','chat'],['Calls','call']];
+const entries = [
+  {category:'OTPs',icon:'key',color:'sky',title:'Northstar Bank',body:'Verification code · 482 910',time:'10:42'},
+  {category:'Messages',icon:'chat',color:'green',title:'WhatsApp · Maya Chen',body:'I’m at the coffee shop. Want me to grab you one?',time:'10:40',reply:true},
+  {category:'Calls',icon:'call',color:'red',title:'Missed call · Alex Morgan',body:'From your phone',time:'10:37'},
+  {category:'Messages',icon:'chat',title:'Slack · #studio',body:'Jordan shared the revised design notes.',time:'10:34'},
+  {category:'All',icon:'cal',color:'sky',title:'Calendar · Studio sync',body:'Starts in 15 minutes',time:'10:29'},
+];
+const filterButtons = (side=false) => filters.map(([name,glyph]) => `<button class="${side?'navitem':'btn'}" data-filter="${name}" aria-pressed="${name==='All'}">${side?icon(glyph):''}${name}</button>`).join('');
+const notice = (item, compact=false) => `<article class="notice card">
+  <div class="row">${badge(item.icon,item.color)}<div class="notice-info"><strong class="notice-title">${item.title}</strong><p>${item.body}</p></div>
+  <time class="mono">${item.time}</time>${item.live&&!compact?'<button class="btn warn" id="decline">Decline</button>':''}</div>
+  ${item.reply&&!compact?`<form class="reply"><input aria-label="Reply to Maya" placeholder="Reply to Maya…" required><button class="btn">${icon('arrow')} Send</button></form>`:''}
+</article>`;
+const activeCall = {category:'Calls',icon:'call',color:'red',title:'Incoming call · Drew Patel',body:'Ringing on your phone',time:'10:43',live:true};
+const spotlight = () => `<div class="spot card between">
+  <div class="row">${badge('key','sky')}<div><div class="label">Northstar Bank / One-time code</div><div class="code mono">482 910</div><div class="micro minor">${icon('check')} Auto-copied to clipboard</div></div></div>
+  <button class="btn primary" data-copy>${icon('copy')} Copy code</button>
+</div>`;
+document.querySelector('#mast-brand').innerHTML = brand() + '<span class="label">Design system / 01</span>';
+document.querySelector('#mac').innerHTML = `
+  <div class="platform between"><div class="row label">${icon('monitor')} 01 / macOS</div><span class="minor">Notification inbox</span></div>
+  <div class="mac">
+    <div class="titlebar"><div class="lights row" aria-hidden="true"><i></i><i></i><i></i></div><span>Lithus</span><span class="label">Workspace</span></div>
+    <div class="macbody">
+      <aside class="sidebar">
+        <div class="row">${brand()}</div>
+        <div class="side-device card"><div class="row"><i class="dot"></i><strong>Pixel 9</strong></div><div class="minor micro">Connected via Wi-Fi</div></div>
+        <nav class="sidegroup" aria-label="Inbox navigation"><div class="label">Activity</div>${filterButtons(true)}</nav>
+        <div class="sidegroup"><div class="label">Apps</div><button class="navitem" data-search="WhatsApp">${icon('chat')} WhatsApp</button><button class="navitem" data-search="Slack">${icon('grid')} Slack</button><button class="navitem" data-search="Calendar">${icon('cal')} Calendar</button></div>
+        <button class="navitem side-foot" id="settings-toggle" aria-expanded="false">${icon('filter')} Settings</button>
+      </aside>
+      <div class="inbox">
+        <div class="between"><div><div class="label">Activity / Today</div><h2>Inbox</h2></div><label class="search">${icon('search')}<input id="search" type="search" aria-label="Search notifications" placeholder="Search inbox"></label></div>
+        <p class="minor">Notifications from Pixel 9.</p>
+        ${spotlight()}
+        <div class="phonecard card between" id="settings-preview" hidden><span>Auto-copy one-time codes</span><button class="switch" id="autocopy" role="switch" aria-label="Auto-copy one-time codes" aria-checked="true"></button></div>
+        <div class="feedhead between"><strong class="label">Recent activity</strong><div class="seg" aria-label="Filter notifications">${filterButtons()}</div></div>
+        <div id="feed" class="feed"></div>
+        <p class="minor micro" id="mac-feedback" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>`;
+document.querySelector('#android').innerHTML = `
+  <div class="platform between"><div class="row label">${icon('phone')} 02 / Android</div><span class="minor">Forwarding controls</span></div>
+  <div class="phone">
+    <div class="systembar between"><strong class="mono">10:42</strong><i class="camera" aria-hidden="true"></i><span class="row">${icon('wifi')}${icon('battery')}</span></div>
+    <div class="phoneheader between"><div class="row">${brand()}</div>${connected()}</div>
+    <div class="phonebody" id="phonebody">
+      <h2>Your relay</h2><p class="minor micro">Forward phone notifications to your Mac.</p>
+      <section class="phonecard card">
+        <div class="between"><div class="row">${badge('monitor','sky')}<div><h3>Studio MacBook</h3><p class="minor">Connected via local Wi-Fi</p></div></div><i class="dot"></i></div>
+        <div class="stats"><span>Phone battery 84%</span><span>·</span><span>Synced just now</span></div>
+      </section>
+      <section class="phonecard card between"><div class="row">${badge('bell')}<div><h3>Forward notifications</h3><p class="minor" id="forward-text">Forwarding is on</p></div></div><button class="switch" id="forward" role="switch" aria-label="Forward notifications" aria-checked="true"></button></section>
+      <section class="phonecard card"><div class="row">${badge('shield','green')}<div><h3>Permissions</h3><p class="minor">Manage what Lithus can access</p></div></div>
+        <div class="checklist"><div class="checkline between"><span>Notification access</span><span class="pill">${icon('check')} Allowed</span></div><div class="checkline between"><span>Companion association</span><span class="pill">${icon('check')} Linked</span></div></div>
+      </section>
+      <section class="phonecard card between"><div class="row">${badge('qr')}<div><h3>Pair your Mac</h3><p class="minor">Scan the QR on your Mac</p></div></div><button class="btn primary" id="open-scanner">Scan QR</button></section>
+      <section class="phonecard card"><div class="row">${badge('bolt','sky')}<div><h3>Last forwarded</h3><p class="minor" id="test-result" aria-live="polite">Northstar Bank · 10:42</p></div></div><button class="btn" id="test-alert" style="margin-top:6px;width:100%">Send test alert</button></section>
+    </div>
+    <section class="scanner" id="scanner" hidden><h2>Scan pairing QR</h2><p class="minor">Center the QR code on your Mac inside the frame.</p><div class="viewfinder" aria-label="Demo camera preview"><div class="reticle"></div></div><p class="micro minor">Preview only · Camera not accessed</p><button class="btn" id="close-scanner">Cancel</button></section>
+    <div class="homebar" aria-hidden="true"></div>
+  </div>`;
+const colors = [
+  ['Canvas','#0F1117','#F6F7F9'],['Secondary','#161922','#ECEEF2'],['Surface','#1C202B','#FFFFFF'],['Border','#FFFFFF14','#0F172A14'],['Text','#F8FAFC','#0F172A'],
+  ['Secondary text','#94A3B8','#475569'],['Muted','#64748B','#94A3B8'],['Accent','#6366F1','#4F46E5'],
+  ['Signal','#38BDF8','#0EA5E9'],['Connected','#10B981','#059669'],['Urgent','#F43F5E','#E11D48'],['Warning','#F59E0B','#D97706'],
+];
+const swatches = index => `<div class="swatches">${colors.map(([name,...values]) => `<div class="swatch"><i style="background:${values[index]}"></i><div class="micro">${name}</div><div class="mono minor">${values[index]}</div></div>`).join('')}</div>`;
+document.querySelector('#brand').innerHTML = `<div class="brandgrid">
+  <section class="card brandblock"><div class="label">01 / App icon</div><h3>Monolith + signal</h3><div class="sizes row">${[128,64,32,16].map(size => `<div>${logo('app-logo','logo',size)}<span class="mono micro minor">${size} px</span></div>`).join('')}</div></section>
+  <section class="card brandblock"><div class="label">02 / Lockups</div><h3>Wordmark &amp; template</h3>${logo('wordmark','lockup')}<div class="minibar between"><span class="label">macOS menu bar template</span><div class="row">${logo('mark','icon')}${icon('wifi')}<span class="mono micro">10:42</span></div></div></section>
+  <section class="card brandblock tokens"><div class="label">03 / Palette</div><h3>Shared semantic colors</h3><div class="label">Dark</div>${swatches(0)}<div class="label" style="margin-top:10px">Light</div>${swatches(1)}</section>
+  <section class="card brandblock type-sample row"><div><div class="label">04 / Type</div><strong>Calm, clear hierarchy.</strong></div><p class="minor">System sans · 32/36 display · 20/24 title · 14/20 body · 12/16 caption<br>System mono · <span class="mono">482 910 &nbsp; / &nbsp; 10:42</span></p></section>
+</div>`;
+document.querySelector('#menu').innerHTML = `<div class="menuscene"><div class="osbar between"><div class="row"><strong>Lithus</strong><span class="minor">File &nbsp; Edit &nbsp; View</span></div><div class="row">${logo('mark','icon')}${icon('wifi')}${icon('battery')}<span class="mono micro">Tue 10:42</span></div></div>
+  <div class="popwrap"><article class="card popover"><div class="between"><div class="row">${brand()}</div>${connected()}</div><p class="minor">Pixel 9 · Local Wi-Fi</p>
+  ${notice(entries[0],true)}${notice(entries[1],true)}<div class="between"><button class="btn" data-copy>${icon('copy')} Copy latest OTP</button><button class="btn primary" data-open-inbox>Open inbox ${icon('arrow')}</button></div></article></div></div>`;
+const chapters = {
+  devices:['01 / Product surfaces','Same signal. Two screens.','Your phone’s notifications, right where you work.'],
+  brand:['02 / Visual identity','Obsidian & Signal','A solid monolith with one bright signal.'],
+  menu:['03 / macOS accessory','Lithus in the menu bar','Check the connection or copy the latest code without opening the inbox.'],
+};
+const mode = document.querySelector('#mode');
+const readParams = new URLSearchParams(location.search);
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const dark = theme==='dark';
+  mode.innerHTML = icon(dark?'moon':'sun') + (dark?'Dark mode':'Light mode');
+  mode.setAttribute('aria-label',`Switch to ${dark?'light':'dark'} mode`);
+}
+function setView(view) {
+  for (const name in chapters) document.querySelector(`#${name}`).hidden = name!==view;
+  document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.view===view));
+  ['chapter','headline','lede'].forEach((id,index)=>{ document.getElementById(id).textContent=chapters[view][index]; });
+}
+setTheme(readParams.get('theme')==='light'?'light':'dark');
+setView(Object.hasOwn(chapters,readParams.get('view'))?readParams.get('view'):'devices');
+mode.onclick = () => setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+const search = document.querySelector('#search');
+const feedback = document.querySelector('#mac-feedback');
+let filter = 'All';
+let call = activeCall;
+function renderFeed() {
+  const query = search.value.trim().toLowerCase();
+  const source = filter==='Calls'&&call ? [call,...entries] : entries;
+  const results = source.filter(item=>(filter==='All'||item.category===filter)&&`${item.title} ${item.body}`.toLowerCase().includes(query));
+  document.querySelector('#feed').innerHTML = results.length ? results.map(item=>notice(item)).join('') : '<p class="empty card">No matching notifications.</p>';
+  document.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.filter===filter));
+}
+search.oninput = renderFeed;
+document.addEventListener('click', async event => {
+  const button=event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.view) setView(button.dataset.view);
+  if (button.hasAttribute('data-open-inbox')) setView('devices');
+  if (button.dataset.filter) { filter=button.dataset.filter;renderFeed(); }
+  if (button.dataset.search) { search.value=button.dataset.search;filter='All';renderFeed(); }
+  if (button.id==='decline') { call=null;renderFeed();feedback.textContent='Call declined in this preview.'; }
+  if (button.hasAttribute('data-copy')) {
+    try { await navigator.clipboard.writeText('482910');button.textContent='Copied'; }
+    catch { button.textContent='Code: 482 910'; }
+  }
+});
+document.addEventListener('submit',event=>{
+  if (!event.target.matches('.reply')) return;
+  event.preventDefault();
+  const input = event.target.querySelector('input');
+  if (input.value.trim()) { input.value='';feedback.textContent='Demo reply sent.'; }
+});
+function switchDemo(id,update) {
+  const button=document.getElementById(id);
+  button.onclick=()=>{
+    const enabled=button.getAttribute('aria-checked')!=='true';
+    button.setAttribute('aria-checked',enabled);
+    update(enabled);
+  };
+}
+switchDemo('forward', enabled => {document.querySelector('#forward-text').textContent=enabled?'Forwarding is on':'Forwarding is paused';});
+switchDemo('autocopy', enabled => {document.querySelector('.spot .micro').textContent=enabled?'Auto-copied to clipboard':'Auto-copy is off';});
+document.querySelector('#settings-toggle').onclick = event => {
+  const panel=document.querySelector('#settings-preview');panel.hidden=!panel.hidden;event.currentTarget.setAttribute('aria-expanded',!panel.hidden);
+};
+document.querySelector('#test-alert').onclick = () => {document.querySelector('#test-result').textContent='Test sent in this preview';};
+function scanner(open) {
+  document.querySelector('#scanner').hidden=!open;
+  document.querySelector('#phonebody').hidden=open;
+  document.querySelector(open?'#close-scanner':'#open-scanner').focus();
+}
+document.querySelector('#open-scanner').onclick=()=>scanner(true);
+document.querySelector('#close-scanner').onclick=()=>scanner(false);
+renderFeed();
+</script>
+</body>
+</html>
