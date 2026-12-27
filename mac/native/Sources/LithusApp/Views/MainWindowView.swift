@@ -1,3 +1,4 @@
+import LithusCore
 import SwiftUI
 
 struct MainWindowView: View {
@@ -61,8 +62,20 @@ struct MainWindowView: View {
         .clipShape(.rect(cornerRadius: GlassTheme.cardRadius))
     }
 
-    private var phone: String? { context.store.connectedDevices.first?.name }
-    private var connected: Bool { context.store.isConnected && phone != nil }
+    private var phoneLabels: ConnectedPhoneLabels { ConnectedPhoneLabels(devices: context.store.connectedDevices) }
+    private var connected: Bool { context.store.isConnected && !context.store.connectedDevices.isEmpty }
+
+    private var phoneName: some View {
+        let labels = phoneLabels
+        return HStack(spacing: 4) {
+            Text(labels.name)
+            if let additional = labels.additional {
+                Text(additional).fixedSize()
+            }
+        }
+        .font(GlassTheme.rowTitle)
+        .accessibilityElement(children: .combine)
+    }
 
     private var deviceBridge: some View {
         ViewThatFits(in: .horizontal) {
@@ -83,9 +96,11 @@ struct MainWindowView: View {
 
     private var bridgeStatus: some View {
         HStack(spacing: 6) {
-            Label(phone ?? "No phone connected", systemImage: "iphone")
-                .font(GlassTheme.rowTitle)
-                .lineLimit(1)
+            Label {
+                phoneName.lineLimit(1)
+            } icon: {
+                Image(systemName: "iphone")
+            }
             Circle()
                 .fill(connected ? GlassTheme.connected : GlassTheme.secondaryText)
                 .frame(width: 6, height: 6)
@@ -98,7 +113,7 @@ struct MainWindowView: View {
 
     private var bridgeActions: some View {
         HStack(spacing: 5) {
-            Text("Send to phone").font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
+            Text(phoneLabels.sendTitle).font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
             Button("File", systemImage: "doc") { openTransfer(.file) }
             Button("Link", systemImage: "link") { openTransfer(.link) }
             Button("Clipboard", systemImage: "clipboard") {
@@ -121,7 +136,7 @@ struct MainWindowView: View {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "iphone").accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(phone ?? "No phone connected").font(GlassTheme.rowTitle).lineLimit(2)
+                    phoneName.lineLimit(2)
                     Text(connected ? "Linked to this Mac" : "Not linked")
                         .font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
                 }
@@ -179,5 +194,15 @@ struct MainWindowView: View {
         } else {
             row.buttonStyle(.plain).padding(.horizontal, 10)
         }
+    }
+}
+
+struct ConnectedPhoneLabels {
+    let devices: [ConnectedDevice]
+
+    var name: String { devices.first?.name ?? String(localized: "No phone connected") }
+    var additional: String? { devices.count > 1 ? "+\(devices.count - 1)" : nil }
+    var sendTitle: String {
+        devices.count > 1 ? String(localized: "Send to \(devices.count) phones") : String(localized: "Send to phone")
     }
 }

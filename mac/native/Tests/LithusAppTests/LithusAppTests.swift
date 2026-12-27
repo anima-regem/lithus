@@ -6,6 +6,27 @@ import XCTest
 @testable import LithusApp
 
 final class LithusAppTests: XCTestCase {
+    func testConnectedPhoneLabelsDistinguishSingleAndBroadcastTransfers() throws {
+        let devices = try JSONDecoder().decode([ConnectedDevice].self, from: Data("""
+        [{"id":"1","name":"Pixel 9"},{"id":"2","name":"Pixel 8"},{"id":"3","name":"Pixel 7"}]
+        """.utf8))
+
+        let none = ConnectedPhoneLabels(devices: [])
+        XCTAssertEqual(none.name, "No phone connected")
+        XCTAssertNil(none.additional)
+        XCTAssertEqual(none.sendTitle, "Send to phone")
+
+        let single = ConnectedPhoneLabels(devices: Array(devices.prefix(1)))
+        XCTAssertEqual(single.name, "Pixel 9")
+        XCTAssertNil(single.additional)
+        XCTAssertEqual(single.sendTitle, "Send to phone")
+
+        let multiple = ConnectedPhoneLabels(devices: devices)
+        XCTAssertEqual(multiple.name, "Pixel 9")
+        XCTAssertEqual(multiple.additional, "+2")
+        XCTAssertEqual(multiple.sendTitle, "Send to 3 phones")
+    }
+
     func testIconRefreshUsesOnlyLatestRecentBannerWithAnOutdatedIcon() throws {
         let first = try bannerEntry("first")
         let latest = try bannerEntry("latest")
