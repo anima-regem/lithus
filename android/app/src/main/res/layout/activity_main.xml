@@ -38,7 +38,7 @@
                     </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/link_panel" android:visibility="gone">
                         <TextView style="@style/Lithus.Label" android:text="@string/link_label" android:labelFor="@+id/link_input" />
-                        <EditText android:id="@+id/link_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:imeOptions="actionSend" android:inputType="textUri" android:maxLength="2048" />
+                        <EditText android:id="@+id/link_input" style="@style/Lithus.Field" android:importantForAutofill="no" android:imeOptions="actionSend" android:inputType="textUri" />
                         <TextView android:id="@+id/link_error" style="@style/Lithus.Meta" android:accessibilityLiveRegion="polite" android:textColor="@color/lithus_danger" android:visibility="gone" />
                         <Button android:id="@+id/send_link_now" style="@style/Lithus.Pill.Primary" android:text="@string/send_link_now" android:layout_gravity="end" />
                     </LinearLayout>
