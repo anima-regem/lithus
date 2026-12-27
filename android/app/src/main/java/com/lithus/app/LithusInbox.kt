@@ -110,7 +110,7 @@ internal class LithusInbox(private val context: Context) {
 
     private fun receiveFile(type: String, id: String, message: JSONObject) {
         if (type == "file_start") {
-            check(NotificationManagerCompat.from(context).areNotificationsEnabled())
+            notifications()
             downloads[id] = create(safeFileName(message.getString("name")))
             return
         }
@@ -166,13 +166,20 @@ internal class LithusInbox(private val context: Context) {
         if (download.file != null) download.file.delete() else context.contentResolver.delete(download.uri, null, null)
     }
 
-    @SuppressLint("MissingPermission")
-    private fun notify(title: String, text: String, open: Intent) {
+    /** Fails when a notification would be dropped: it is the only way to open what arrived. */
+    private fun notifications(): NotificationManagerCompat {
         val manager = NotificationManagerCompat.from(context)
-        check(manager.areNotificationsEnabled())
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.from_mac), NotificationManager.IMPORTANCE_HIGH),
         )
+        check(manager.areNotificationsEnabled())
+        check(manager.getNotificationChannelCompat(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+        return manager
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notify(title: String, text: String, open: Intent) {
+        val manager = notifications()
         synchronized(this) {
             val id = ++notificationId
             val pending = PendingIntent.getActivity(
