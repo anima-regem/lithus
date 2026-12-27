@@ -118,6 +118,8 @@ while (true) {
   if ((ObjC.deepUnwrap(board.types) || []).some((type) => skipped.includes(type))) continue;
   const text = board.stringForType("public.utf8-plain-text");
   if (text.isNil()) continue;
+  // The markers and the text must come from the same copy.
+  if (board.changeCount !== last) continue;
   const line = $(JSON.stringify(ObjC.unwrap(text)) + "\\n");
   output.writeData(line.dataUsingEncoding($.NSUTF8StringEncoding));
 }
