@@ -60,11 +60,14 @@ function parseNotification(value: unknown): IncomingNotification {
 async function readJson(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let length = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     length += chunk.length;
-    if (length <= limit) chunks.push(chunk);
+    if (length > limit) {
+      request.pause();
+      throw new RequestError(413, "Request body too large");
+    }
+    chunks.push(chunk);
   }
-  if (length > limit) throw new RequestError(413, "Request body too large");
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
@@ -259,8 +262,10 @@ export function createLithusServer({
   const respond = (lan: boolean) => (request: IncomingMessage, response: ServerResponse) => {
     void handle(request, response, lan).catch((error: unknown) => {
       if (response.headersSent || response.destroyed) return;
-      if (error instanceof RequestError) json(response, error.status, { error: error.message });
-      else {
+      if (error instanceof RequestError) {
+        if (error.status === 413) response.setHeader("Connection", "close");
+        json(response, error.status, { error: error.message });
+      } else {
         console.warn("Lithus could not complete a request.");
         json(response, 500, { error: "Internal server error" });
       }

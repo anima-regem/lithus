@@ -188,6 +188,31 @@ test("HTTPS ingestion rejects cleartext, replay, stale timestamps, and tampering
   assert.equal((await (await api("/api/notifications")).json()).length, 1);
 });
 
+test("HTTPS refuses an oversized request before the client finishes sending it", async (t) => {
+  const { agent, port } = await fixture(t);
+  const { status, connection, body } = await new Promise<{
+    status: number | undefined; connection: string | undefined; body: string;
+  }>((resolve, reject) => {
+    const req = https(`https://127.0.0.1:${port}/api/notify`, {
+      agent: agent(), method: "POST", signal: AbortSignal.timeout(2000),
+    }, (response) => {
+      response.setEncoding("utf8");
+      let body = "";
+      response.on("data", (chunk) => { body += chunk; });
+      response.once("error", reject);
+      response.once("end", () => resolve({
+        status: response.statusCode, connection: response.headers.connection, body,
+      }));
+    });
+    req.once("error", reject);
+    req.write(Buffer.alloc(32 * 1024));
+    req.write("x");
+  });
+  assert.equal(status, 413);
+  assert.equal(connection, "close");
+  assert.deepEqual(JSON.parse(body), { error: "Request body too large" });
+});
+
 test("WebSocket rejects plaintext, tampered and replayed frames after pairing", async (t) => {
   const { device, key } = await fixture(t);
   const encrypted = frame(key, 1, { type: "ping" });
