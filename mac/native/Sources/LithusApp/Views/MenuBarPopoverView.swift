@@ -52,6 +52,7 @@ struct MenuBarPopoverView: View {
                 Text(notice).font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText).lineLimit(1)
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .font(GlassTheme.body)
         .foregroundStyle(GlassTheme.primaryText)
         .padding(12)

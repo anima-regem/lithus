@@ -28,6 +28,7 @@ struct SettingsView: View {
                         Text(appName)
                         Spacer()
                         Button("Unmute") { context.setMuted(packageName, to: false) }
+                            .buttonStyle(GlassPillButtonStyle())
                             .disabled(context.savingSettings)
                     }
                 }
@@ -53,6 +54,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
         .task { await context.notifications.refreshAuthorization() }
 
@@ -61,6 +63,7 @@ struct SettingsView: View {
             Button("Open Web Dashboard", systemImage: "safari") { context.openDashboard() }
             Spacer()
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
     }
 

@@ -63,15 +63,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupWindow() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1020, height: 700),
+        let initialSize = NSSize(width: 1020, height: 700)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: initialSize),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.title = "Lithus"
-        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 740, height: 480)
         window.contentViewController = NSHostingController(rootView: MainWindowView().environment(context))
+        window.setContentSize(initialSize)
         window.center()
         self.window = window
     }

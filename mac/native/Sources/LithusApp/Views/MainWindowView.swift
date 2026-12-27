@@ -6,13 +6,12 @@ struct MainWindowView: View {
     var body: some View {
         VStack(spacing: 8) {
             deviceBridge
-                .padding(.horizontal, 8)
-            NavigationSplitView {
-                sidebar.navigationSplitViewColumnWidth(min: 185, ideal: 215)
-            } detail: {
+            HStack(spacing: 8) {
+                sidebar.frame(width: 182)
                 detail
             }
         }
+        .padding(8)
         .font(GlassTheme.body)
         .foregroundStyle(GlassTheme.primaryText)
         .background(GlassTheme.canvas.ignoresSafeArea())
@@ -32,7 +31,7 @@ struct MainWindowView: View {
                     .padding([.horizontal, .top], 16)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     switch context.section {
                     case .notifications: NotificationsView()
                     case .transfers: TransfersView()
@@ -42,7 +41,7 @@ struct MainWindowView: View {
                     }
                 }
                 .frame(maxWidth: 840, alignment: .leading)
-                .padding(24)
+                .padding(16)
                 .frame(maxWidth: .infinity)
             }
             if let notice = context.notice {
@@ -51,93 +50,134 @@ struct MainWindowView: View {
                     Spacer()
                     Button("Dismiss", systemImage: "xmark") { context.notice = nil }
                         .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
+                        .buttonStyle(GlassPillButtonStyle())
                 }
                 .font(GlassTheme.metadata)
                 .padding(12)
                 .background(GlassTheme.recessedWell)
             }
         }
-        .background(GlassTheme.readingSurface)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Open Web Dashboard", systemImage: "safari") { context.openDashboard() }
-                    .help("Open Web Dashboard")
-            }
-        }
+        .background(GlassTheme.readingSurface, in: .rect(cornerRadius: GlassTheme.cardRadius))
+        .clipShape(.rect(cornerRadius: GlassTheme.cardRadius))
     }
 
+    private var phone: String? { context.store.connectedDevices.first?.name }
+    private var connected: Bool { context.store.isConnected && phone != nil }
+
     private var deviceBridge: some View {
-        let devices = context.store.connectedDevices
-        let connected = context.store.isConnected && !devices.isEmpty
-        return HStack(spacing: 8) {
-            Label(devices.first?.name ?? "Android phone", systemImage: "iphone")
-                .font(GlassTheme.rowTitle)
-                .lineLimit(1)
-            if devices.count > 1 {
-                Text("+\(devices.count - 1)").font(GlassTheme.metadata)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                bridgeStatus
+                Spacer(minLength: 8)
+                bridgeActions
             }
-            ConnectionBadge(connected: connected)
-            if !context.store.isConnected && !devices.isEmpty {
-                Text("Last seen").font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
+            VStack(alignment: .leading, spacing: 8) {
+                bridgeStatus
+                bridgeActions
             }
-            Spacer()
-            Menu("Device Actions", systemImage: "ellipsis.circle") {
-                Button("Send File or Link", systemImage: "paperplane") { context.section = .transfers }
-                Button("Send Clipboard", systemImage: "clipboard") {
-                    context.perform("Clipboard sent.") { try await context.store.sendClipboard() }
-                }
-                Button("Pairing QR", systemImage: "qrcode") { context.section = .pairing }
-                Button("App Windows", systemImage: "macwindow.on.rectangle") { context.section = .appWindows }
-            }
-            .fixedSize()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: GlassTheme.cardRadius)))
     }
 
+    private var bridgeStatus: some View {
+        HStack(spacing: 6) {
+            Label(phone ?? "No phone connected", systemImage: "iphone")
+                .font(GlassTheme.rowTitle)
+                .lineLimit(1)
+            Circle()
+                .fill(connected ? GlassTheme.connected : GlassTheme.secondaryText)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(connected ? "Connected on Wi-Fi" : "Waiting for phone")
+                .font(GlassTheme.metadata)
+                .foregroundStyle(GlassTheme.secondaryText)
+        }
+    }
+
+    private var bridgeActions: some View {
+        HStack(spacing: 5) {
+            Text("Send to phone").font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
+            Button("File", systemImage: "doc") { openTransfer(.file) }
+            Button("Link", systemImage: "link") { openTransfer(.link) }
+            Button("Clipboard", systemImage: "clipboard") {
+                context.perform("Clipboard sent.") { try await context.store.sendClipboard() }
+            }
+            Button("Pairing QR") { context.section = .pairing }
+            Button("App windows") { context.section = .appWindows }
+        }
+        .fixedSize()
+        .buttonStyle(GlassPillButtonStyle())
+    }
+
+    private func openTransfer(_ action: TransferAction) {
+        context.section = .transfers
+        context.transferAction = action
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "iphone").accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(phone ?? "No phone connected").font(GlassTheme.rowTitle).lineLimit(2)
+                    Text(connected ? "Linked to this Mac" : "Not linked")
+                        .font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
+                }
+                Spacer(minLength: 0)
                 LithusMarkShape().fill(GlassTheme.primaryText)
-                    .frame(width: 28, height: 28).accessibilityHidden(true)
-                Text("Lithus").font(GlassTheme.sectionTitle)
+                    .frame(width: 16, height: 16).accessibilityHidden(true)
             }
 
-            VStack(spacing: 5) {
-                ForEach(AppSection.allCases) { section in
-                    let selected = context.section == section
-                    Button { context.section = section } label: {
-                        let row = Label(section.rawValue, systemImage: section.icon)
-                            .font(selected ? GlassTheme.rowTitle : GlassTheme.body)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 8)
-                            .contentShape(.rect)
-                        if selected {
-                            row.background(GlassTheme.recessedWell, in: .rect(cornerRadius: GlassTheme.fieldRadius))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: GlassTheme.fieldRadius)
-                                        .strokeBorder(GlassTheme.focus)
-                                        .allowsHitTesting(false)
-                                }
-                        } else {
-                            row
-                        }
+            VStack(alignment: .leading, spacing: 4) {
+                sidebarHeading("Activity")
+                ForEach(NotificationFilter.allCases, id: \.self) { filter in
+                    sidebarRow(filter.rawValue, icon: filter.icon,
+                               selected: context.section == .notifications && context.notificationFilter == filter) {
+                        context.notificationFilter = filter
+                        context.section = .notifications
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+            VStack(alignment: .leading, spacing: 4) {
+                sidebarHeading("Phone apps")
+                sectionRow(.appWindows, title: "App windows")
+                sectionRow(.transfers)
+                Button("Show pairing QR", systemImage: "qrcode") { context.section = .pairing }
+                    .buttonStyle(GlassPillButtonStyle(selected: context.section == .pairing))
+                    .accessibilityAddTraits(context.section == .pairing ? .isSelected : [])
+            }
             Spacer()
-            Text("ANDROID  /  MAC")
-                .font(GlassTheme.metadata)
-                .tracking(1.5)
-                .foregroundStyle(GlassTheme.secondaryText)
-                .padding(.horizontal, 8)
+            sectionRow(.settings)
         }
         .padding(12)
         .modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: GlassTheme.cardRadius)))
-        .padding(8)
+    }
+
+    private func sidebarHeading(_ title: String) -> some View {
+        Text(title).font(GlassTheme.metadata.weight(.semibold))
+            .foregroundStyle(GlassTheme.secondaryText).accessibilityAddTraits(.isHeader)
+    }
+
+    private func sectionRow(_ section: AppSection, title: String? = nil) -> some View {
+        sidebarRow(title ?? section.rawValue, icon: section.icon, selected: context.section == section) {
+            context.section = section
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarRow(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        let row = Button(action: action) {
+            Label(title, systemImage: icon).font(GlassTheme.metadata)
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        if selected {
+            row.buttonStyle(GlassPillButtonStyle(selected: true))
+        } else {
+            row.buttonStyle(.plain).padding(.horizontal, 10)
+        }
     }
 }

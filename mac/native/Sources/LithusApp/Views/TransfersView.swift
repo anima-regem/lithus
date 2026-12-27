@@ -7,6 +7,7 @@ struct TransfersView: View {
     @State private var link = ""
     @State private var dropHighlighted = false
     @State private var fileSending = false
+    @FocusState private var linkFocused: Bool
 
     var body: some View {
         GlassSectionHeader(title: "Transfers", subtitle: "Send files, links, and clipboard text between your devices.", isPaneTitle: true)
@@ -15,7 +16,9 @@ struct TransfersView: View {
             VStack(spacing: 8) {
                 Image(systemName: "arrow.down.document").font(.system(size: 27)).foregroundStyle(GlassTheme.secondaryText)
                 Text(fileSending ? "Sending files…" : "Drop files here").font(GlassTheme.rowTitle)
-                Button("Choose File…", action: chooseFile).disabled(fileSending)
+                Button("Choose File…", action: chooseFile)
+                    .buttonStyle(PrimaryCapsuleButtonStyle())
+                    .disabled(fileSending)
             }
             .frame(maxWidth: .infinity, minHeight: 110)
             .background(dropHighlighted ? GlassTheme.focus.opacity(0.17) : Color.clear, in: .rect(cornerRadius: 12))
@@ -33,7 +36,7 @@ struct TransfersView: View {
             HStack {
                 TextField("Paste an https:// link", text: $link).onSubmit(sendLink)
                     .accessibilityLabel("Link")
-                    .modifier(ReadingField())
+                    .modifier(ReadingField(focus: $linkFocused))
                 Button("Send Link", action: sendLink).disabled(trimmedLink.isEmpty)
             }
             HStack {
@@ -46,7 +49,16 @@ struct TransfersView: View {
                     .disabled(context.store.settings == nil || context.savingSettings)
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
+        .onChange(of: context.transferAction, initial: true) { _, action in
+            guard let action else { return }
+            context.transferAction = nil
+            switch action {
+            case .file: if !fileSending { chooseFile() }
+            case .link: linkFocused = true
+            }
+        }
 
         VStack(alignment: .leading, spacing: 12) {
             GlassSectionHeader(title: "Recent Received")

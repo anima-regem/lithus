@@ -1,30 +1,38 @@
 import LithusCore
 import SwiftUI
 
+enum NotificationFilter: String, CaseIterable {
+    case all = "All", otps = "OTPs", messages = "Messages", calls = "Calls"
+
+    var icon: String {
+        switch self {
+        case .all: return "bell"
+        case .otps: return "key"
+        case .messages: return "bubble"
+        case .calls: return "phone"
+        }
+    }
+
+    func includes(_ category: NotificationCategory) -> Bool {
+        switch self {
+        case .all: return true
+        case .otps: return category == .otp
+        case .calls: return category == .incomingCall || category == .missedCall
+        case .messages: return category == .message
+        }
+    }
+}
+
 struct NotificationsView: View {
     @Environment(AppContext.self) private var context
-    @State private var filter: Filter = .all
     @State private var query = ""
     @State private var confirmClear = false
     @FocusState private var searchFocused: Bool
 
-    private enum Filter: String, CaseIterable {
-        case all = "All", otps = "OTPs", messages = "Messages", calls = "Calls"
-
-        func includes(_ category: NotificationCategory) -> Bool {
-            switch self {
-            case .all: return true
-            case .otps: return category == .otp
-            case .calls: return category == .incomingCall || category == .missedCall
-            case .messages: return category == .message
-            }
-        }
-    }
-
     private var entries: [FeedEntry] {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return context.store.notifications.filter { entry in
-            filter.includes(entry.category) && (search.isEmpty ||
+            context.notificationFilter.includes(entry.category) && (search.isEmpty ||
                 [entry.appName, entry.title, entry.text, entry.packageName].contains {
                     $0.localizedCaseInsensitiveContains(search)
                 })
@@ -32,51 +40,32 @@ struct NotificationsView: View {
     }
 
     var body: some View {
-        GlassSectionHeader(title: "Notifications", subtitle: "Read and act on notifications from your Android phone.",
-                           isPaneTitle: true)
-        latestOTP
-        HStack(spacing: 8) {
-            ForEach(Filter.allCases, id: \.self) { item in
-                Button { filter = item } label: {
-                    Text(item.rawValue)
-                        .font(filter == item ? GlassTheme.rowTitle : GlassTheme.body)
-                        .foregroundStyle(filter == item ? GlassTheme.primaryText : GlassTheme.secondaryText)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(filter == item ? GlassTheme.recessedWell : GlassTheme.readingSurface, in: Capsule())
-                        .overlay {
-                            Capsule().strokeBorder(filter == item ? GlassTheme.focus : GlassTheme.divider)
-                                .allowsHitTesting(false)
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(filter == item ? .isSelected : [])
+        HStack {
+            GlassSectionHeader(title: "Inbox", isPaneTitle: true)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                TextField("Search inbox", text: $query)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
             }
-            Spacer()
-            TextField("Search notifications", text: $query)
-                .modifier(ReadingField(focus: $searchFocused))
-                .frame(maxWidth: 215)
+            .font(GlassTheme.metadata)
+            .foregroundStyle(GlassTheme.secondaryText)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .modifier(GlassSurface(shape: Capsule()))
+            .overlay {
+                Capsule().strokeBorder(searchFocused ? GlassTheme.focus : GlassTheme.divider)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: 190)
         }
         .onChange(of: context.focusNotificationSearch, initial: true) { _, requested in
             guard requested else { return }
             searchFocused = true
             context.focusNotificationSearch = false
         }
-        HStack {
-            Menu("Send Test") {
-                Button("Send Test OTP") { context.perform("Test OTP sent.") { try await context.store.sendTest(type: .otp) } }
-                Button("Send Test Missed Call") {
-                    context.perform("Test missed call sent.") { try await context.store.sendTest(type: .missedCall) }
-                }
-            }
-            Spacer()
-            Button("Clear Feed", systemImage: "trash", role: .destructive) { confirmClear = true }
-                .disabled(context.store.notifications.isEmpty)
-        }
-        .confirmationDialog("Clear the notification feed?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear Feed", role: .destructive) {
-                context.perform("Feed cleared.") { try await context.store.clearNotifications() }
-            }
-        }
+        latestOTP
+        let groups = Dictionary(grouping: entries) { Calendar.current.isDateInToday($0.date) }
+        feedHeader(groups[true] == nil && groups[false] != nil ? "Earlier" : "Today")
         if entries.isEmpty {
             ContentUnavailableView(context.store.notifications.isEmpty ? "No notifications yet" : "No matching notifications",
                                    systemImage: "bell.slash",
@@ -84,46 +73,99 @@ struct NotificationsView: View {
                                                      "Pair your phone or send a test notification to get started." :
                                                      "Try a different search or filter."))
                 .frame(maxWidth: .infinity)
-                .modifier(ReadingCard())
         } else {
-            LazyVStack(spacing: 12) {
-                ForEach(entries) { entry in NotificationCard(entry: entry) }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let today = groups[true] { feedRows(today) }
+                if let earlier = groups[false] {
+                    if groups[true] != nil {
+                        Text("Earlier").font(GlassTheme.metadata.weight(.semibold)).padding(.vertical, 8)
+                    }
+                    feedRows(earlier)
+                }
             }
+        }
+    }
+
+    private func feedHeader(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(GlassTheme.metadata.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            ForEach(NotificationFilter.allCases, id: \.self) { filter in
+                let selected = context.notificationFilter == filter
+                Button(filter.rawValue) { context.notificationFilter = filter }
+                    .buttonStyle(GlassPillButtonStyle(selected: selected))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Menu {
+                Button("Send Test OTP") { context.perform("Test OTP sent.") { try await context.store.sendTest(type: .otp) } }
+                Button("Send Test Missed Call") {
+                    context.perform("Test missed call sent.") { try await context.store.sendTest(type: .missedCall) }
+                }
+            } label: {
+                Text("Send Test").font(GlassTheme.metadata.weight(.semibold)).modifier(GlassPill())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            Button("Clear Feed", systemImage: "trash", role: .destructive) { confirmClear = true }
+                .labelStyle(.iconOnly)
+                .help("Clear Feed")
+                .buttonStyle(GlassPillButtonStyle())
+                .disabled(context.store.notifications.isEmpty)
+        }
+        .confirmationDialog("Clear the notification feed?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear Feed", role: .destructive) {
+                context.perform("Feed cleared.") { try await context.store.clearNotifications() }
+            }
+        }
+    }
+
+    private func feedRows(_ entries: [FeedEntry]) -> some View {
+        ForEach(entries) { entry in
+            Rectangle().fill(GlassTheme.divider).frame(height: 1).accessibilityHidden(true)
+            NotificationRow(entry: entry)
         }
     }
 
     private var latestOTP: some View {
         let entry = context.store.notifications.first { $0.otpCode != nil }
         return HStack(spacing: 12) {
+            if let entry {
+                AppIconView(packageName: entry.packageName, appName: entry.appName)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Latest OTP").font(GlassTheme.sectionTitle)
+                Text(entry.map { "\($0.appName) one-time code" } ?? "Latest OTP")
+                    .font(GlassTheme.metadata.weight(.semibold))
                 if let code = entry?.otpCode {
                     Text(code).font(GlassTheme.otp).textSelection(.enabled)
+                    if let enabled = context.store.settings?.autoCopyOtp {
+                        Label(enabled ? "Auto-copy on" : "Auto-copy off", systemImage: enabled ? "checkmark" : "minus")
+                            .font(GlassTheme.metadata)
+                            .foregroundStyle(GlassTheme.secondaryText)
+                    }
                 } else {
                     Text("No code received yet").foregroundStyle(GlassTheme.secondaryText)
                 }
             }
             Spacer()
-            if let enabled = context.store.settings?.autoCopyOtp {
-                Label(enabled ? "Auto-copy on" : "Auto-copy off", systemImage: enabled ? "checkmark.circle" : "minus.circle")
-                    .font(GlassTheme.metadata)
-                    .foregroundStyle(enabled ? GlassTheme.connected : GlassTheme.secondaryText)
-                    .modifier(GlassPill())
-            }
             if let code = entry?.otpCode {
                 Button("Copy", systemImage: "document.on.document") {
                     copyToClipboard(code)
                     context.notice = "Code copied."
                 }
-                .buttonStyle(PrimaryAction())
+                .buttonStyle(PrimaryCapsuleButtonStyle())
             }
         }
         .padding(16)
-        .background(GlassTheme.recessedWell, in: .rect(cornerRadius: GlassTheme.fieldRadius))
+        .background(GlassTheme.recessedWell, in: .rect(cornerRadius: GlassTheme.cardRadius))
     }
 }
 
-private struct NotificationCard: View {
+private extension FeedEntry {
+    var date: Date { Date(timeIntervalSince1970: Double(timestamp) / 1000) }
+}
+
+private struct NotificationRow: View {
     @Environment(AppContext.self) private var context
     @State private var declining = false
     @State private var windowDevices: [AdbDevice] = []
@@ -133,71 +175,66 @@ private struct NotificationCard: View {
     private var muted: Bool { context.store.settings?.mutedApps.contains(entry.packageName) ?? entry.muted }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 AppIconView(packageName: entry.packageName, appName: entry.appName)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.appName).font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText)
-                    if !entry.title.isEmpty { Text(entry.title).font(GlassTheme.rowTitle) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title.isEmpty ? entry.appName : entry.title)
+                        .font(GlassTheme.rowTitle)
                     if !entry.text.isEmpty {
-                        Text(entry.text).foregroundStyle(GlassTheme.secondaryText).textSelection(.enabled)
+                        Text(entry.text).font(GlassTheme.metadata)
+                            .foregroundStyle(GlassTheme.secondaryText).textSelection(.enabled)
                     }
                 }
                 Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(Date(timeIntervalSince1970: Double(entry.timestamp) / 1000), style: .relative)
-                        .font(GlassTheme.timestamp).foregroundStyle(GlassTheme.secondaryText)
-                    Menu {
-                        Button("Open App Window") { openAppWindow() }
-                        Button(muted ? "Unmute App" : "Mute App") { context.setMuted(entry.packageName, to: !muted) }
-                            .disabled(context.store.settings == nil || context.savingSettings)
-                    } label: {
-                        Label("Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                Text(entry.date, style: .time)
+                    .font(GlassTheme.timestamp).foregroundStyle(GlassTheme.secondaryText)
+                if let callID = entry.callId {
+                    Button(declining ? "Declining…" : "Decline", role: .destructive) {
+                        declining = true
+                        context.perform("Call declined.") {
+                            defer { declining = false }
+                            try await context.store.decline(id: callID)
+                        }
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
+                    .buttonStyle(DeclineCapsuleButtonStyle())
+                    .disabled(declining)
                 }
-            }
-
-            if let code = entry.otpCode {
-                HStack(spacing: 8) {
-                    Text(code).font(GlassTheme.rowTitle.monospacedDigit())
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(GlassTheme.recessedWell, in: Capsule())
+                if let code = entry.otpCode {
                     Button("Copy", systemImage: "document.on.document") {
                         copyToClipboard(code)
                         context.notice = "Code copied."
                     }
+                    .buttonStyle(GlassPillButtonStyle())
                 }
+                Menu {
+                    Button("Open App Window") { openAppWindow() }
+                    Button(muted ? "Unmute App" : "Mute App") { context.setMuted(entry.packageName, to: !muted) }
+                        .disabled(context.store.settings == nil || context.savingSettings)
+                } label: {
+                    Label("Actions from \(entry.appName)", systemImage: "ellipsis").labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
             if let replyID = entry.replyId {
                 HStack {
                     TextField("Write a reply…", text: Binding(get: { context.replyDrafts[entry.id] },
                         set: { context.replyDrafts[entry.id] = $0 }))
-                        .modifier(ReadingField())
+                        .modifier(ReadingField(recessed: true))
                         .onSubmit { sendReply(replyID) }
-                    Button(context.replyDrafts.isSending(entry.id) ? "Sending…" : "Reply", systemImage: "arrow.up") {
+                    Button(context.replyDrafts.isSending(entry.id) ? "Sending…" : "Send") {
                         sendReply(replyID)
                     }
-                        .disabled(!context.replyDrafts.canSend(entry.id))
+                    .buttonStyle(GlassPillButtonStyle())
+                    .disabled(!context.replyDrafts.canSend(entry.id))
                 }
-            }
-            if let callID = entry.callId {
-                Button(role: .destructive) {
-                    declining = true
-                    context.perform("Call declined.") {
-                        defer { declining = false }
-                        try await context.store.decline(id: callID)
-                    }
-                } label: {
-                    Label(declining ? "Declining…" : "Decline Call", systemImage: "phone.down")
-                        .foregroundStyle(GlassTheme.decline)
-                }
-                .disabled(declining)
+                .padding(.leading, 32)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ReadingCard())
+        .padding(.vertical, 8)
         .confirmationDialog("Choose an Android device", isPresented: $chooseDevice, titleVisibility: .visible) {
             ForEach(windowDevices) { device in
                 Button(device.model ?? device.serial) { openAppWindow(on: device.serial) }

@@ -30,6 +30,7 @@ struct PairingView: View {
                 }
                 Text(status.pairingUri).font(GlassTheme.metadata).foregroundStyle(GlassTheme.secondaryText).textSelection(.enabled)
             }
+            .buttonStyle(GlassPillButtonStyle())
             .modifier(ReadingCard())
 
             VStack(alignment: .leading, spacing: 12) {
@@ -40,6 +41,7 @@ struct PairingView: View {
                     Text(status.pin).font(GlassTheme.body).textSelection(.enabled)
                 }
                 Button("Regenerate Key…", role: .destructive) { confirmRegenerate = true }
+                    .buttonStyle(DeclineCapsuleButtonStyle())
             }
             .modifier(ReadingCard())
             .alert("Regenerate pairing key?", isPresented: $confirmRegenerate) {

@@ -39,6 +39,10 @@ enum AppSection: String, CaseIterable, Identifiable {
     }
 }
 
+enum TransferAction {
+    case file, link
+}
+
 @MainActor
 @Observable
 final class AppContext {
@@ -46,6 +50,8 @@ final class AppContext {
     let store: LithusStore
     let notifications: NativeNotificationManager
     var section: AppSection = .notifications
+    var notificationFilter: NotificationFilter = .all
+    var transferAction: TransferAction?
     var focusNotificationSearch = false
     let replyDrafts = ReplyDrafts()
     var notice: String?

@@ -44,6 +44,7 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.displayScale) private var displayScale
     let shape: S
+    var interactive = false
 
     func body(content: Content) -> some View {
         if reduceTransparency {
@@ -51,21 +52,24 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
                 .background(GlassTheme.readingSurface, in: shape)
                 .overlay { shape.strokeBorder(GlassTheme.divider, lineWidth: 1 / displayScale).allowsHitTesting(false) }
         } else if #available(macOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                .overlay { specularRim }
         } else {
             content
                 .background {
                     shape.fill(GlassTheme.glassTint).background(.ultraThinMaterial, in: shape)
                 }
-                .overlay {
-                    shape.strokeBorder(
-                        LinearGradient(colors: [GlassTheme.topSpecular, GlassTheme.bottomSpecular],
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 1 / displayScale
-                    )
-                    .allowsHitTesting(false)
-                }
+                .overlay { specularRim }
         }
+    }
+
+    private var specularRim: some View {
+        shape.strokeBorder(
+            LinearGradient(colors: [GlassTheme.topSpecular, GlassTheme.bottomSpecular],
+                           startPoint: .top, endPoint: .bottom),
+            lineWidth: 1 / displayScale
+        )
+        .allowsHitTesting(false)
     }
 }
 
@@ -91,6 +95,7 @@ struct GlassPill: ViewModifier {
 struct ReadingField: ViewModifier {
     @FocusState private var localFocus: Bool
     var focus: FocusState<Bool>.Binding? = nil
+    var recessed = false
 
     func body(content: Content) -> some View {
         let binding = focus ?? $localFocus
@@ -99,17 +104,41 @@ struct ReadingField: ViewModifier {
             .focused(binding)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(GlassTheme.readingSurface, in: .rect(cornerRadius: GlassTheme.fieldRadius))
+            .background(recessed ? GlassTheme.recessedWell : GlassTheme.readingSurface, in: shape)
             .overlay {
-                RoundedRectangle(cornerRadius: GlassTheme.fieldRadius)
+                shape
                     .strokeBorder(binding.wrappedValue ? GlassTheme.focus : GlassTheme.divider,
                                   lineWidth: binding.wrappedValue ? 2 : 1)
                     .allowsHitTesting(false)
             }
     }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: recessed ? 100 : GlassTheme.fieldRadius)
+    }
 }
 
-struct PrimaryAction: ButtonStyle {
+struct GlassPillButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var selected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(GlassTheme.metadata.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .foregroundStyle(GlassTheme.primaryText)
+            .background(selected ? GlassTheme.recessedWell : .clear, in: Capsule())
+            .contentShape(.capsule)
+            .modifier(GlassSurface(shape: Capsule(), interactive: true))
+            .overlay {
+                Capsule().strokeBorder(selected ? GlassTheme.focus.opacity(0.65) : GlassTheme.divider)
+                    .allowsHitTesting(false)
+            }
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+    }
+}
+
+struct PrimaryCapsuleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -118,6 +147,26 @@ struct PrimaryAction: ButtonStyle {
             .padding(.horizontal, 12).padding(.vertical, 6)
             .foregroundStyle(GlassTheme.primaryInk)
             .background(GlassTheme.primaryFill, in: Capsule())
+            .contentShape(.capsule)
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+    }
+}
+
+struct DeclineCapsuleButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.displayScale) private var displayScale
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(GlassTheme.metadata.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .foregroundStyle(GlassTheme.decline)
+            .contentShape(.capsule)
+            .modifier(GlassSurface(shape: Capsule(), interactive: true))
+            .overlay {
+                Capsule().strokeBorder(GlassTheme.decline.opacity(0.65), lineWidth: 1 / displayScale)
+                    .allowsHitTesting(false)
+            }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
     }
 }

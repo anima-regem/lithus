@@ -63,6 +63,7 @@ struct AppWindowsView: View {
                 Text("Check Phone to discover connected Android devices and mirroring tools.").foregroundStyle(GlassTheme.secondaryText)
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
 
         VStack(alignment: .leading, spacing: 12) {
@@ -92,6 +93,7 @@ struct AppWindowsView: View {
                 Text("Select a device to see its apps.").foregroundStyle(GlassTheme.secondaryText)
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
 
         VStack(alignment: .leading, spacing: 12) {
@@ -113,6 +115,7 @@ struct AppWindowsView: View {
                 }
             }
         }
+        .buttonStyle(GlassPillButtonStyle())
         .modifier(ReadingCard())
         .onAppear { selectAvailableDevice() }
         .task(id: appListSerial) {
@@ -197,8 +200,11 @@ private struct WirelessDebuggingSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Button("Done") { dismiss() }
+                    .buttonStyle(GlassPillButtonStyle())
+                    .keyboardShortcut(.cancelAction).disabled(busy)
                 Button(busy ? "Working…" : mode.rawValue, action: submit)
+                    .buttonStyle(PrimaryCapsuleButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || address.isEmpty || (mode == .pair && code.isEmpty))
             }
