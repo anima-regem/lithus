@@ -92,18 +92,36 @@ struct TransfersView: View {
         let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !files.isEmpty, !fileSending else { return false }
         fileSending = true
+        let loads = AsyncStream<(Int, Result<URL, Error>)> { continuation in
+            let group = DispatchGroup()
+            for (index, provider) in files.enumerated() {
+                group.enter()
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
+                    let url = Result { try Self.droppedFileURL(item, error: error) }
+                    continuation.yield((index, url))
+                    group.leave()
+                }
+            }
+            group.notify(queue: .main) { continuation.finish() }
+        }
         context.perform {
             defer { fileSending = false }
-            for provider in files {
-                let data = try await provider.loadDataRepresentation(for: .fileURL)
-                guard let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL else {
-                    throw CocoaError(.fileReadInvalidFileName)
-                }
-                try await context.store.sendFile(url: url)
+            var urls: [(Int, Result<URL, Error>)] = []
+            for await result in loads { urls.append(result) }
+            try Task.checkCancellation()
+            for (_, result) in urls.sorted(by: { $0.0 < $1.0 }) {
+                try await context.store.sendFile(url: result.get())
             }
             context.notice = files.count == 1 ? "File sent." : "\(files.count) files sent."
         }
         return true
+    }
+
+    nonisolated static func droppedFileURL(_ item: NSSecureCoding?, error: Error?) throws -> URL {
+        if let error { throw error }
+        let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+        guard let url, url.isFileURL else { throw CocoaError(.fileReadInvalidFileName) }
+        return url
     }
 
     private func sendFiles(_ urls: [URL]) {
@@ -113,20 +131,6 @@ struct TransfersView: View {
             defer { fileSending = false }
             for url in urls { try await context.store.sendFile(url: url) }
             context.notice = urls.count == 1 ? "File sent." : "\(urls.count) files sent."
-        }
-    }
-}
-
-private extension NSItemProvider {
-    func loadDataRepresentation(for type: UTType) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            _ = loadDataRepresentation(forTypeIdentifier: type.identifier) { data, error in
-                if let data {
-                    continuation.resume(returning: data)
-                } else {
-                    continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown))
-                }
-            }
         }
     }
 }

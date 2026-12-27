@@ -6,6 +6,15 @@ import XCTest
 @testable import LithusApp
 
 final class LithusAppTests: XCTestCase {
+    func testFinderDropAcceptsFileURLFormsAndRejectsInvalidItems() throws {
+        let file = URL(fileURLWithPath: "/example/report.txt")
+        XCTAssertEqual(try TransfersView.droppedFileURL(file as NSURL, error: nil), file)
+        XCTAssertEqual(try TransfersView.droppedFileURL(file.dataRepresentation as NSData, error: nil), file)
+        XCTAssertThrowsError(try TransfersView.droppedFileURL(nil, error: nil))
+        XCTAssertThrowsError(try TransfersView.droppedFileURL(URL(string: "https://example.invalid")! as NSURL, error: nil))
+        XCTAssertThrowsError(try TransfersView.droppedFileURL(file as NSURL, error: URLError(.cancelled)))
+    }
+
     @MainActor
     func testMenuBarPreviewRedactsOTPsAndPreservesOtherPreviews() {
         XCTAssertEqual(MenuBarPopoverView.preview(title: "Code: 123456", text: "Use 123456", otpCode: "123456"),
