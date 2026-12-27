@@ -30,6 +30,22 @@ test("validates PNG uploads before writing and enforces the byte cap", (t) => {
   assert.deepEqual(icons.resolve("com.example"), { mime: "image/png", body: atLimit });
 });
 
+test("rejects PNGs with a missing IHDR or out-of-bounds dimensions", (t) => {
+  const { dir, icons } = fixture(t);
+  const malformed = Buffer.from(png);
+  malformed.writeUInt32BE(12, 8);
+  for (const input of [png.subarray(0, 23), malformed]) {
+    assert.equal(icons.save("com.example", "image/png", input.toString("base64")), false);
+  }
+  for (const [width, height] of [[257, 256], [256, 257], [0, 1], [1, 0]]) {
+    const input = Buffer.from(png);
+    input.writeUInt32BE(width, 16);
+    input.writeUInt32BE(height, 20);
+    assert.equal(icons.save("com.example", "image/png", input.toString("base64")), false);
+  }
+  assert.deepEqual(readdirSync(dir), []);
+});
+
 test("persists uploaded icons under safe filenames and falls back if the file is corrupt", (t) => {
   const { dir, icons } = fixture(t);
   const name = "../../escape";

@@ -6,6 +6,8 @@ import { decodeBase64 } from "./crypto.js";
 const maxIconBytes = 24 * 1024;
 const maxCacheEntries = 500;
 const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");
+const pngIhdr = Buffer.from("0000000d49484452", "hex");
+const maxIconDimension = 256;
 
 const bubble = '<path d="M5 6h14v10H10l-4 3v-3H5z"/>';
 const handset = '<path d="M6 5l3-1 2 5-2 1c1 2 3 4 5 5l1-2 5 2-1 3c0 4-6 2-10-2S3 5 6 5z"/>';
@@ -35,7 +37,11 @@ export function validIconPackage(value: unknown): value is string {
 }
 
 function isPng(data: Buffer): boolean {
-  return data.length <= maxIconBytes && data.subarray(0, pngSignature.length).equals(pngSignature);
+  if (data.length < 24 || data.length > maxIconBytes ||
+      !data.subarray(0, 8).equals(pngSignature) || !data.subarray(8, 16).equals(pngIhdr)) return false;
+  const width = data.readUInt32BE(16);
+  const height = data.readUInt32BE(20);
+  return width >= 1 && width <= maxIconDimension && height >= 1 && height <= maxIconDimension;
 }
 
 function svg(color: string, glyph: string): string {
