@@ -451,6 +451,7 @@
         } else if (type === 'cleared') {
           feedRevision++;
           if (loading) loading.cleared = true;
+          drafts.clear();
           entries = [];
           renderFeed();
         } else if (type === 'closed') {
@@ -508,6 +509,7 @@
     byId('clear').addEventListener('click', run(async () => {
       const previousRevision = feedRevision;
       await request('/api/notifications', 'DELETE');
+      drafts.clear();
       if (previousRevision === feedRevision) {
         entries = [];
         renderFeed();
