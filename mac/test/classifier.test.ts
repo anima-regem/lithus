@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { classifyNotification, type IncomingNotification } from "../src/classifier.js";
+
+const sample = (overrides: Partial<IncomingNotification> = {}): IncomingNotification => ({
+  appName: "Example", packageName: "com.example", title: "", text: "", ...overrides,
+});
+
+test("extracts four, six and eight digit OTPs, including leading zeros and title context", () => {
+  for (const [title, text, otpCode] of [
+    ["Bank SMS", "Your verification code is 064321. Do not share it.", "064321"],
+    ["One-time PIN", "Use 8214 to verify your account.", "8214"],
+    ["Security code", "04138570", "04138570"],
+    ["482716", "This is your sign-in code.", "482716"],
+  ]) {
+    assert.deepEqual(classifyNotification(sample({ title, text })), { category: "otp", otpCode });
+  }
+  assert.deepEqual(classifyNotification(sample({
+    appName: "WhatsApp", packageName: "com.whatsapp", text: "Your WhatsApp code: 438215",
+  })), { category: "otp", otpCode: "438215" });
+});
+
+test("ignores unrelated numbers, money, years and phone numbers", () => {
+  for (const text of [
+    "", "Invoice #713642", "OTP verification charge: $4500", "Verification in 2026",
+    "Verify by calling +1 (415) 555-0132", "Code support phone number: 33558877",
+    "Login from 415-555-0132", "Verification charge: 4500 USD", "Code AB1234CD",
+  ]) {
+    assert.deepEqual(classifyNotification(sample({ text })), { category: "other" }, text);
+  }
+  assert.deepEqual(classifyNotification(sample({
+    text: "In 2026 you paid ₹4500. Your bank OTP is 482716. Call +91 12345 67890 for help.",
+  })), { category: "otp", otpCode: "482716" });
+});
+
+test("detects missed calls by known dialer package or notification text", () => {
+  for (const packageName of [
+    "com.google.android.dialer", "com.android.server.telecom", "com.samsung.android.dialer",
+    "com.android.incallui", "com.oneplus.dialer",
+  ]) {
+    assert.deepEqual(classifyNotification(sample({ packageName })), { category: "missed_call" });
+  }
+  assert.deepEqual(classifyNotification(sample({
+    appName: "WhatsApp", title: "1 MISSED CALL from Anna",
+  })), { category: "missed_call" });
+});
+
+test("recognizes common message apps by package or app name", () => {
+  assert.deepEqual(classifyNotification(sample({
+    packageName: "org.thoughtcrime.securesms", text: "Hello!",
+  })), { category: "message" });
+  assert.deepEqual(classifyNotification(sample({
+    appName: "Slack", text: "A new message",
+  })), { category: "message" });
+});
