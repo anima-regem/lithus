@@ -4,7 +4,8 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get } from "node:http";
 import { Agent, request as https } from "node:https";
-import { homedir } from "node:os";
+import { syncBuiltinESMExports } from "node:module";
+import os, { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { WebSocket } from "ws";
@@ -127,6 +128,28 @@ test("serves the local dashboard, status, real pairing QR and an empty feed", as
   assert.deepEqual(status.settings, { autoCopyOtp: true, soundEnabled: true, mutedApps: [] });
   assert.deepEqual(await (await api("/api/notifications")).json(), []);
   assert.equal((await api("/unknown")).status, 404);
+});
+
+test("refreshes the pairing address and QR when a LAN interface comes online", async (t) => {
+  let addresses: ReturnType<typeof os.networkInterfaces> = {};
+  const mock = t.mock.method(os, "networkInterfaces", () => addresses);
+  syncBuiltinESMExports();
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+  const configDir = await mkdtemp(join(homedir(), ".lithus-test-"));
+  t.after(() => rm(configDir, { recursive: true, force: true }));
+  const server = createLithusServer({ configDir, port: 0, dashboardPort: 0 });
+  const offline = await server.start();
+  t.after(server.close);
+  assert.equal(offline.lanIp, "127.0.0.1");
+
+  addresses = { en0: [{ address: "192.0.2.8", netmask: "255.255.255.0", family: "IPv4",
+    mac: "02:00:00:00:00:01", internal: false, cidr: "192.0.2.8/24" }] };
+  const response = await fetch(`http://127.0.0.1:${offline.dashboardPort}/api/status`);
+  assert.equal(response.status, 200);
+  const online = await response.json();
+  assert.equal(online.lanIp, "192.0.2.8");
+  assert.equal(online.pairingUri, offline.pairingUri.replace("127.0.0.1", "192.0.2.8"));
+  assert.notEqual(online.qrSvg, offline.qrSvg);
 });
 
 test("device authentication, ping, and live OTP delivery from a paired phone", async (t) => {

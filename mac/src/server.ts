@@ -87,7 +87,7 @@ export function createLithusServer({
   configDir = defaultConfigDir(),
   port,
   dashboardPort = 8766,
-  lanIp = getLanIp(),
+  lanIp: lanIpOverride,
   notifier = createNotifier(),
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
@@ -115,6 +115,7 @@ export function createLithusServer({
     const activePort = typeof address === "object" && address ? address.port : listeningPort;
     const localAddress = server.address();
     const localPort = typeof localAddress === "object" && localAddress ? localAddress.port : dashboardPort;
+    const lanIp = lanIpOverride ?? getLanIp();
     const { key } = config;
     const pin = identity.pin;
     const pairingUri = `lithus://${lanIp}:${activePort}?key=${key}&pin=${pin}`;
