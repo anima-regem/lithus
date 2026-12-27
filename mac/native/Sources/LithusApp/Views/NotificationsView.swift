@@ -92,9 +92,13 @@ struct NotificationsView: View {
             Spacer(minLength: 0)
             ForEach(NotificationFilter.allCases, id: \.self) { filter in
                 let selected = context.notificationFilter == filter
-                Button(filter.rawValue) { context.notificationFilter = filter }
-                    .buttonStyle(GlassPillButtonStyle(selected: selected))
+                let button = Button(filter.rawValue) { context.notificationFilter = filter }
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                if selected {
+                    button.buttonStyle(GlassPillButtonStyle(selected: true))
+                } else {
+                    button.buttonStyle(InactiveFilterButtonStyle())
+                }
             }
             Menu {
                 Button("Send Test OTP") { context.perform("Test OTP sent.") { try await context.store.sendTest(type: .otp) } }
@@ -158,6 +162,28 @@ struct NotificationsView: View {
         }
         .padding(16)
         .background(GlassTheme.recessedWell, in: .rect(cornerRadius: GlassTheme.cardRadius))
+    }
+}
+
+private struct InactiveFilterButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        FilterLabel(label: configuration.label, isPressed: configuration.isPressed)
+    }
+
+    private struct FilterLabel: View {
+        @State private var isHovered = false
+        let label: ButtonStyleConfiguration.Label
+        let isPressed: Bool
+
+        var body: some View {
+            label
+                .font(GlassTheme.metadata.weight(.semibold))
+                .foregroundStyle(GlassTheme.secondaryText)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(GlassTheme.recessedWell.opacity(isPressed ? 1 : isHovered ? 0.55 : 0), in: Capsule())
+                .contentShape(.capsule)
+                .onHover { isHovered = $0 }
+        }
     }
 }
 
