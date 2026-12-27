@@ -49,12 +49,21 @@ class OutboxTest {
     }
 
     @Test
-    fun withdrawsAnActionThatEndedBeforeDelivery() {
-        outbox().add("App", "com.example", "call", "Incoming call", 1L, 2L, "key", callId = "call-1")
-        assertEquals("call-1", outbox().first?.callId)
-        outbox().forget("call-1")
-        assertNull(outbox().first?.callId)
-        assertEquals(listOf("call"), outbox().drain())
+    fun dropsAQueuedCallThatEndedBeforeDelivery() {
+        val queue = outbox()
+        queue.add("App", "com.example", "call", "Incoming call", 1L, 2L, "key", callId = "call-1")
+        queue.add("other")
+        queue.forget("call-1")
+        assertEquals(listOf("other"), outbox().drain())
+    }
+
+    @Test
+    fun withdrawsAReplyOfferButKeepsTheMessage() {
+        val queue = outbox()
+        queue.add("App", "com.example", "message", "Hello", 1L, 2L, "key", replyId = "reply-1")
+        queue.forget("reply-1")
+        assertNull(queue.first?.replyId)
+        assertEquals(listOf("message"), queue.drain())
     }
 
     @Test

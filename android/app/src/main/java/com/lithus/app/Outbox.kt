@@ -39,16 +39,13 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
         if (entries.removeAll { it.id == id }) persist()
     }
 
-    /** Drops a reply or decline offer that the phone can no longer honour. */
+    /** Withdraws a reply offer, or a ringing call that can no longer be declined. */
     fun forget(actionId: String) {
-        var changed = false
+        // Without its callId, a queued dialer call would reach the Mac as a missed call.
+        var changed = entries.removeAll { it.callId == actionId }
         entries.indices.forEach { index ->
-            val entry = entries[index]
-            if (entry.replyId != actionId && entry.callId != actionId) return@forEach
-            entries[index] = entry.copy(
-                replyId = entry.replyId.takeIf { it != actionId },
-                callId = entry.callId.takeIf { it != actionId },
-            )
+            if (entries[index].replyId != actionId) return@forEach
+            entries[index] = entries[index].copy(replyId = null)
             changed = true
         }
         if (changed) persist()
