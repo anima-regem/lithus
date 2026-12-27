@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createServer as createSecureServer } from "node:https";
 import QRCode from "qrcode";
 import { WebSocket, WebSocketServer } from "ws";
+import { AppSharingError, createAppSharing, type AppSharingController } from "./appSharing.js";
 import { classifyNotification, type IncomingNotification } from "./classifier.js";
 import { defaultConfigDir, getLanIp, loadConfig, regenerateKey, saveConfig, type Settings } from "./config.js";
 import { decodeBase64, open, seal, validProof } from "./crypto.js";
@@ -16,6 +17,7 @@ interface ServerOptions {
   dashboardPort?: number;
   lanIp?: string;
   notifier?: Notifier;
+  appSharing?: AppSharingController;
 }
 
 interface ConnectedDevice {
@@ -40,6 +42,22 @@ function json(response: ServerResponse, status: number, body: unknown): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+async function readAppRequest(request: IncomingMessage): Promise<Record<string, unknown>> {
+  const body = await readJson(request);
+  if (!isRecord(body)) throw new RequestError(400, "Invalid app request");
+  return body;
+}
+
+function appField(body: Record<string, unknown>, field: string): string {
+  const value = body[field];
+  if (typeof value !== "string") throw new RequestError(400, `Invalid ${field}`);
+  return value;
+}
+
+function optionalAppField(body: Record<string, unknown>, field: string): string | undefined {
+  return Object.hasOwn(body, field) ? appField(body, field) : undefined;
 }
 
 function parseNotification(value: unknown): IncomingNotification {
@@ -86,6 +104,7 @@ export function createLithusServer({
   dashboardPort = 8766,
   lanIp = getLanIp(),
   notifier = createNotifier(),
+  appSharing = createAppSharing(),
 }: ServerOptions = {}) {
   let config = loadConfig(configDir);
   const identity = loadIdentity(configDir);
@@ -97,6 +116,8 @@ export function createLithusServer({
   const phones = new WebSocketServer({ noServer: true, maxPayload: limit });
   const seenNonces = new Map<string, number>();
   let qrCache: { uri: string; svg: Promise<string> } | undefined;
+  let closing = false;
+  appSharing.onWindowsChange((windows) => broadcast({ type: "app_windows", payload: windows }));
 
   function settings(): Settings {
     const { autoCopyOtp, soundEnabled, mutedApps } = config;
@@ -190,6 +211,41 @@ export function createLithusServer({
       case "GET /api/status":
         json(response, 200, await status());
         break;
+      case "GET /api/apps/status":
+        json(response, 200, await appSharing.getStatus());
+        break;
+      case "GET /api/apps/list":
+        json(response, 200, await appSharing.listApps(appField({ serial: url.searchParams.get("serial") }, "serial")));
+        break;
+      case "POST /api/apps/pair": {
+        const body = await readAppRequest(request);
+        json(response, 200, { message: await appSharing.pairWireless(appField(body, "hostPort"), appField(body, "code")) });
+        break;
+      }
+      case "POST /api/apps/connect": {
+        const body = await readAppRequest(request);
+        json(response, 200, { message: await appSharing.connectWireless(appField(body, "hostPort")) });
+        break;
+      }
+      case "POST /api/apps/open": {
+        const body = await readAppRequest(request);
+        if (closing) throw new RequestError(503, "App windows are closing.");
+        json(response, 200, await appSharing.openWindow({
+          serial: appField(body, "serial"),
+          packageName: optionalAppField(body, "packageName"),
+          appName: optionalAppField(body, "appName"),
+          displaySize: optionalAppField(body, "displaySize"),
+        }));
+        break;
+      }
+      case "POST /api/apps/close": {
+        const body = await readAppRequest(request);
+        const id = appField(body, "id");
+        if (!id.trim()) throw new RequestError(400, "Invalid id");
+        appSharing.closeWindow(id);
+        json(response, 200, { closed: true });
+        break;
+      }
       case "POST /api/settings": {
         updateSettings(await readJson(request));
         const updated = await status();
@@ -259,7 +315,7 @@ export function createLithusServer({
   const respond = (lan: boolean) => (request: IncomingMessage, response: ServerResponse) => {
     void handle(request, response, lan).catch((error: unknown) => {
       if (response.headersSent || response.destroyed) return;
-      if (error instanceof RequestError) json(response, error.status, { error: error.message });
+      if (error instanceof RequestError || error instanceof AppSharingError) json(response, error.status, { error: error.message });
       else {
         console.warn("Lithus could not complete a request.");
         json(response, 500, { error: "Internal server error" });
@@ -286,6 +342,7 @@ export function createLithusServer({
       dashboards.handleUpgrade(request, socket, head, (client) => {
         client.on("error", () => client.terminate());
         send(client, { type: "devices", payload: connectionList() });
+        send(client, { type: "app_windows", payload: appSharing.listWindows() });
       });
     } else if (url.pathname === "/ws/device") {
       if (!lan) { reject("403 Forbidden"); return; }
@@ -376,6 +433,8 @@ export function createLithusServer({
       }
     },
     close: async () => {
+      closing = true;
+      appSharing.closeAll();
       for (const manager of [dashboards, phones]) {
         for (const client of manager.clients) client.terminate();
         manager.close();
