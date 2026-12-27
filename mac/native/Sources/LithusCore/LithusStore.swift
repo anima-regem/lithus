@@ -18,6 +18,7 @@ public final class LithusStore {
     public let iconCache: IconCache
     @ObservationIgnored public var onNewUnmutedNotification: ((FeedEntry) -> Void)?
     @ObservationIgnored public var onReceivedTransfer: ((ReceivedItem) -> Void)?
+    @ObservationIgnored public var onIconUpdated: ((String) -> Void)?
 
     private static let feedLimit = 200
     private let relay: RelayClient
@@ -76,6 +77,7 @@ public final class LithusStore {
             }
         case let .appIcon(packageName):
             iconCache.invalidate(packageName: packageName)
+            onIconUpdated?(packageName)
         case let .appWindows(windows):
             setWindows(windows)
         case let .received(item):

@@ -6,6 +6,29 @@ import XCTest
 @testable import LithusApp
 
 final class LithusAppTests: XCTestCase {
+    func testIconRefreshUsesOnlyLatestRecentBannerWithAnOutdatedIcon() throws {
+        let first = try bannerEntry("first")
+        let latest = try bannerEntry("latest")
+        let start = ContinuousClock.now
+        var banners = RecentNotificationBanners()
+        XCTAssertNil(banners.entryNeedingIcon(for: "sample.app", version: 1, now: start))
+        banners.record(first, iconVersion: 0, now: start)
+        banners.record(latest, iconVersion: nil, now: start)
+        XCTAssertEqual(banners.entryNeedingIcon(for: "sample.app", version: 1, now: start)?.id, "latest")
+        banners.updateIconVersion(1, for: first)
+        XCTAssertEqual(banners.entryNeedingIcon(for: "sample.app", version: 1, now: start)?.id, "latest")
+        banners.updateIconVersion(1, for: latest)
+        XCTAssertNil(banners.entryNeedingIcon(for: "sample.app", version: 1, now: start))
+        XCTAssertNil(banners.entryNeedingIcon(for: "sample.app", version: 2, now: start.advanced(by: .seconds(31))))
+    }
+
+    private func bannerEntry(_ id: String) throws -> FeedEntry {
+        try JSONDecoder().decode(FeedEntry.self, from: Data("""
+        {"id":"\(id)","appName":"App","packageName":"sample.app","title":"Message","text":"Hi","timestamp":1,
+        "category":"message","muted":false,"iconUrl":"/api/icons/sample.app","replyId":"reply"}
+        """.utf8))
+    }
+
     func testFinderDropAcceptsFileURLFormsAndRejectsInvalidItems() throws {
         let file = URL(fileURLWithPath: "/example/report.txt")
         XCTAssertEqual(try TransfersView.droppedFileURL(file as NSURL, error: nil), file)

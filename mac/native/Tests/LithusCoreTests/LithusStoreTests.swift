@@ -52,8 +52,12 @@ final class LithusStoreTests: XCTestCase {
         store.apply(.received(item))
         XCTAssertEqual(store.receivedItems, [item])
         XCTAssertEqual(received, [item])
+        var versionAtUpdate: UInt64?
+        store.onIconUpdated = { packageName in versionAtUpdate = store.iconCache.version(for: packageName) }
         store.apply(.appIcon(packageName: "sample.app"))
         XCTAssertEqual(store.iconCache.version(for: "sample.app"), 1)
+        XCTAssertEqual(versionAtUpdate, 1)
+        store.onIconUpdated = nil
     }
 
     @MainActor

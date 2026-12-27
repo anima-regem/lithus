@@ -10,6 +10,8 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
     var isAvailable: Bool { center != nil }
     @ObservationIgnored var onOpen: (() -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
+    @ObservationIgnored private var recentBanners = RecentNotificationBanners()
+    @ObservationIgnored private var packageWork: [String: (id: UUID, task: Task<Void, Never>)] = [:]
     private let store: LithusStore
     private let center: UNUserNotificationCenter?
 
@@ -65,8 +67,42 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
         await post(content, id: item.id.uuidString, to: center)
     }
 
-    func deliver(_ entry: FeedEntry, soundEnabled: Bool) async {
-        guard !entry.muted, let center = await authorizedCenter() else { return }
+    func deliver(_ entry: FeedEntry, soundEnabled: Bool) {
+        guard center != nil, !entry.muted else { return }
+        enqueue(for: entry.packageName) { manager in
+            if let posted = await manager.postEntry(entry, soundEnabled: soundEnabled, requiresIcon: false) {
+                manager.recentBanners.record(entry, iconVersion: posted.iconVersion)
+            }
+        }
+    }
+
+    func refreshIcon(for packageName: String) {
+        enqueue(for: packageName) { manager in
+            let version = manager.store.iconCache.version(for: packageName)
+            guard let entry = manager.recentBanners.entryNeedingIcon(for: packageName, version: version),
+                  let posted = await manager.postEntry(entry, soundEnabled: false, requiresIcon: true) else { return }
+            manager.recentBanners.updateIconVersion(posted.iconVersion, for: entry)
+        }
+    }
+
+    private func enqueue(for packageName: String, _ work: @escaping @MainActor (NativeNotificationManager) async -> Void) {
+        let previous = packageWork[packageName]?.task
+        let id = UUID()
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await work(self)
+            if packageWork[packageName]?.id == id { packageWork[packageName] = nil }
+        }
+        packageWork[packageName] = (id, task)
+    }
+
+    private struct PostedEntry {
+        let iconVersion: UInt64?
+    }
+
+    private func postEntry(_ entry: FeedEntry, soundEnabled: Bool, requiresIcon: Bool) async -> PostedEntry? {
+        guard let center = await authorizedCenter() else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = entry.appName
@@ -90,6 +126,7 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("lithus-notif-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: tempURL) }
+        let iconVersion = store.iconCache.version(for: entry.packageName)
         if let icon = try? await store.iconCache.icon(for: entry.packageName, appName: entry.appName) {
             do {
                 try FileManager.default.copyItem(at: icon.pngURL, to: tempURL)
@@ -97,14 +134,19 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
             } catch {}
         }
 
-        await post(content, id: entry.id, to: center)
+        let attached = !content.attachments.isEmpty
+        guard attached || !requiresIcon, await post(content, id: entry.id, to: center) else { return nil }
+        return PostedEntry(iconVersion: attached ? iconVersion : nil)
     }
 
-    private func post(_ content: UNNotificationContent, id: String, to center: UNUserNotificationCenter) async {
+    @discardableResult
+    private func post(_ content: UNNotificationContent, id: String, to center: UNUserNotificationCenter) async -> Bool {
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
         } catch {
             onError?("Could not deliver the macOS notification: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -141,5 +183,30 @@ final class NativeNotificationManager: NSObject, UNUserNotificationCenterDelegat
             onOpen?()
             onError?(error.localizedDescription)
         }
+    }
+}
+
+struct RecentNotificationBanners {
+    private struct Banner {
+        let entry: FeedEntry
+        let expiry: ContinuousClock.Instant
+        var iconVersion: UInt64?
+    }
+
+    private var latest: [String: Banner] = [:]
+
+    mutating func record(_ entry: FeedEntry, iconVersion: UInt64?, now: ContinuousClock.Instant = .now) {
+        latest = latest.filter { $0.value.expiry > now }
+        latest[entry.packageName] = Banner(entry: entry, expiry: now.advanced(by: .seconds(30)), iconVersion: iconVersion)
+    }
+
+    func entryNeedingIcon(for packageName: String, version: UInt64, now: ContinuousClock.Instant = .now) -> FeedEntry? {
+        guard let banner = latest[packageName], banner.expiry > now, banner.iconVersion != version else { return nil }
+        return banner.entry
+    }
+
+    mutating func updateIconVersion(_ version: UInt64?, for entry: FeedEntry) {
+        guard latest[entry.packageName]?.entry.id == entry.id else { return }
+        latest[entry.packageName]?.iconVersion = version
     }
 }

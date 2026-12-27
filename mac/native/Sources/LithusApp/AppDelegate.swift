@@ -19,7 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         context.store.onNewUnmutedNotification = { [weak self] entry in
             guard let self else { return }
             let soundEnabled = self.context.store.settings?.soundEnabled ?? true
-            Task { await self.context.notifications.deliver(entry, soundEnabled: soundEnabled) }
+            self.context.notifications.deliver(entry, soundEnabled: soundEnabled)
+        }
+        context.store.onIconUpdated = { [weak self] packageName in
+            self?.context.notifications.refreshIcon(for: packageName)
         }
         context.store.onReceivedTransfer = { [weak self] item in
             guard let self else { return }
