@@ -14,16 +14,20 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
         val text: String,
         val timestamp: Long,
         val queuedAt: Long,
+        val source: String,
     )
 
     private val entries = ArrayDeque(decode(stored))
 
     val first: Entry? get() = entries.firstOrNull()
 
-    fun add(appName: String, packageName: String, title: String, text: String, timestamp: Long, now: Long) {
+    fun add(
+        appName: String, packageName: String, title: String, text: String, timestamp: Long, now: Long, source: String,
+    ) {
         // Apps often repost an unchanged notification; one pending copy is enough.
-        if (entries.any { it.packageName == packageName && it.title == title && it.text == text }) return
-        entries.addLast(Entry(UUID.randomUUID().toString(), appName, packageName, title, text, timestamp, now))
+        if (entries.any { it.source == source && it.title == title && it.text == text }) return
+        val id = UUID.randomUUID().toString()
+        entries.addLast(Entry(id, appName, packageName, title, text, timestamp, now, source))
         while (entries.size > LIMIT) entries.removeFirst()
         persist()
     }
@@ -44,7 +48,7 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
             array.put(
                 JSONObject().put("id", it.id).put("appName", it.appName).put("packageName", it.packageName)
                     .put("title", it.title).put("text", it.text).put("timestamp", it.timestamp)
-                    .put("queuedAt", it.queuedAt),
+                    .put("queuedAt", it.queuedAt).put("source", it.source),
             )
         }
         save(array.toString())
@@ -56,7 +60,7 @@ class Outbox(stored: String?, private val save: (String) -> Unit) {
             array.getJSONObject(index).run {
                 Entry(
                     getString("id"), getString("appName"), getString("packageName"), getString("title"),
-                    getString("text"), getLong("timestamp"), getLong("queuedAt"),
+                    getString("text"), getLong("timestamp"), getLong("queuedAt"), getString("source"),
                 )
             }
         }

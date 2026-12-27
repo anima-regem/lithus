@@ -23,7 +23,10 @@ class LithusNotificationListener : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
         val appName = resolveAppName(sbn.packageName)
         LithusRelayClient.refresh(this, config)
-        LithusRelayClient.sendNotification(appName, sbn.packageName, title, text, sbn.postTime)
+        LithusRelayClient.sendNotification(
+            appName, sbn.packageName, title, text, sbn.postTime,
+            "${sbn.key}|${notification.`when`}",
+        )
     }
 
     @Suppress("DEPRECATION")

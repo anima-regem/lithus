@@ -36,7 +36,7 @@ Existing alternatives each carry trade-offs:
 1. **Instant OTP entry:** An OTP arrives via SMS, WhatsApp, or an authenticator/banking app. Lithus detects the code, displays a macOS Notification Center alert, and automatically copies the code to the Mac clipboard so the user can press `Cmd+V`.
 2. **Missed call awareness:** A call is missed while the phone is face-down or in another room. Lithus surfaces a missed-call alert on the MacBook immediately.
 3. **Message & general notification triage:** Incoming messages (WhatsApp, Signal, Telegram, Messages, Slack, Discord, Teams, etc.) and other app notifications appear in a live local feed, with per-app mute controls to silence noisy apps.
-4. **Fast, private setup:** Pair a phone by scanning a QR code (or pasting the pairing URI) from the Mac's local dashboard—no accounts, no cloud servers, no persistent notification history on disk.
+4. **Fast, private setup:** Pair a phone by scanning a QR code (or pasting the pairing URI) from the Mac's local dashboard—no accounts, no cloud servers, no persistent notification history on disk (only unacknowledged notifications are queued on the phone).
 
 ## 4. Functional Requirements (v0.1 MVP)
 
@@ -56,7 +56,7 @@ Existing alternatives each carry trade-offs:
 ### 4.2 Android Companion (`android/`)
 - **Notification capture:** Use Android's `NotificationListenerService` to read incoming notifications (app name, package name, title, text, timestamp) after explicit user permission, excluding ongoing, foreground-service, group summary, and Lithus notifications.
 - **Pairing:** Open the Mac dashboard's QR code (`lithus://` URI), paste the URI, or enter IP, port, pairing key, and certificate pin manually.
-- **Encrypted LAN delivery:** Verify the pinned Mac TLS certificate, authenticate via HMAC-SHA256 challenge-response, and send AES-256-GCM encrypted WebSocket frames (`/ws/device`) with `ping`/`pong` keepalive and encrypted HTTPS fallback (`POST /api/notify`). No plaintext fallback.
+- **Encrypted LAN delivery:** Verify the pinned Mac TLS certificate, authenticate via HMAC-SHA256 challenge-response, and send AES-256-GCM encrypted WebSocket frames (`/ws/device`) with acknowledged delivery, no periodic keepalive, and encrypted HTTPS fallback (`POST /api/notify`). No plaintext fallback.
 - **Local filtering & test controls:** Allow users to toggle forwarding and send test notifications to verify the paired connection.
 
 ## 5. Non-Functional Requirements
@@ -64,7 +64,7 @@ Existing alternatives each carry trade-offs:
 - **Latency:** Sub-second notification delivery from Android to Mac on a local Wi-Fi network.
 - **Privacy & Local-First:**
   - Zero cloud relay, zero telemetry, zero user accounts.
-  - Notification feed is stored strictly in memory and discarded when the Mac companion stops; the phone does not backfill or persist notifications while offline.
+  - Notification feed is stored strictly in memory and discarded when the Mac companion stops; the phone queues up to 200 unacknowledged notifications in app-private storage and delivers them when the Mac is reachable.
   - Dashboard and management APIs listen strictly on loopback (`127.0.0.1:8766`) with Host/Origin validation and a strict Content Security Policy.
 - **Security (v0.1):**
   - **Pinned TLS 1.2+:** LAN listener on port `8765` uses a locally generated RSA-2048 X.509 certificate (`~/.lithus/identity.pem`, mode `0600`); Android enforces the SHA-256 DER certificate pin from pairing before sending application data.

@@ -9,7 +9,8 @@ class OutboxTest {
 
     private fun outbox() = Outbox(stored) { stored = it }
 
-    private fun Outbox.add(title: String) = add("App", "com.example", title, "text", 1L, 2L)
+    private fun Outbox.add(title: String, source: String = "key") =
+        add("App", "com.example", title, "text", 1L, 2L, source)
 
     private fun Outbox.drain(): List<String> {
         val titles = mutableListOf<String>()
@@ -37,6 +38,14 @@ class OutboxTest {
         queue.add("0")
         repeat(Outbox.LIMIT) { queue.add("${it + 1}") }
         assertEquals((1..Outbox.LIMIT).map(Int::toString), queue.drain())
+    }
+
+    @Test
+    fun keepsDistinctNotificationsWithIdenticalText() {
+        val queue = outbox()
+        queue.add("Sensitive", "first")
+        queue.add("Sensitive", "second")
+        assertEquals(listOf("Sensitive", "Sensitive"), queue.drain())
     }
 
     @Test

@@ -125,11 +125,14 @@ object LithusRelayClient {
         cancelAlarm()
     }
 
-    fun sendNotification(appName: String, packageName: String, title: String, text: String, timestamp: Long) {
+    /** [source] identifies the posted notification, so only its reposts are collapsed. */
+    fun sendNotification(
+        appName: String, packageName: String, title: String, text: String, timestamp: Long, source: String,
+    ) {
         val queue = outbox ?: return
         queue.add(
             appName.take(200), packageName.take(255), title.take(256), text.take(1500), timestamp,
-            System.currentTimeMillis(),
+            System.currentTimeMillis(), source,
         )
         holdWakeLock()
         when {
@@ -151,7 +154,8 @@ object LithusRelayClient {
             else -> return false
         }
         if (state != ConnectionState.CONNECTED) return false
-        sendNotification("Lithus Test", "lithus.test", title, text, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        sendNotification("Lithus Test", "lithus.test", title, text, now, "test|$now")
         return true
     }
 
