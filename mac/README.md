@@ -17,7 +17,7 @@ macOS Notification Center. OTPs can be copied to the clipboard automatically.
 ## App windows
 
 Install ADB and scrcpy on the Mac with `brew install scrcpy android-platform-tools`.
-App-specific virtual displays require scrcpy 3.0 or newer. Enable Android
+App-specific virtual displays require Android 10+ and scrcpy 3.0+. Enable Android
 **Developer Options** once, then turn on **USB debugging** and authorize the
 Mac over a data cable, or set up **Wireless debugging** on Android 11 or
 newer using the dashboard's pairing and connection controls.

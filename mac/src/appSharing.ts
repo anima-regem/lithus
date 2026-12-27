@@ -60,7 +60,7 @@ interface MirrorProcess {
 }
 
 export interface AppSharingRunner {
-  execFile(file: string, args: string[]): Promise<string>;
+  execFile(file: string, args: string[], input?: string): Promise<string>;
   spawn(file: string, args: string[]): MirrorProcess;
 }
 
@@ -70,9 +70,14 @@ export class AppSharingError extends Error {
 
 const exec = promisify(execFile);
 const defaultRunner: AppSharingRunner = {
-  execFile: async (file, args) => {
-    const result = await exec(file, args, { timeout: 12_000 });
-    return result.stdout;
+  execFile: async (file, args, input) => {
+    const pending = exec(file, args, { timeout: 12_000 });
+    if (input !== undefined) {
+      const stdin = pending.child.stdin;
+      stdin?.on("error", () => {});
+      stdin?.end(input);
+    }
+    return (await pending).stdout;
   },
   spawn: (file, args) => spawn(file, args, { stdio: "ignore" }),
 };
@@ -85,16 +90,26 @@ function matches(value: unknown, pattern: RegExp): value is string {
   return typeof value === "string" && pattern.exec(value)?.[0] === value;
 }
 
-function validateHostPort(value: string): void {
+function isHostPort(value: string): boolean {
   const parts = typeof value === "string" && /^(?:\[([^\]]+)\]|([a-zA-Z0-9.-]+)):(\d{1,5})$/.exec(value);
   if (parts && parts[0] === value && Number(parts[3]) >= 1 && Number(parts[3]) <= 65535) {
     const [, ipv6, host] = parts;
-    if (ipv6 && !ipv6.includes("%") && isIP(ipv6) === 6) return;
+    if (ipv6 && !ipv6.includes("%") && isIP(ipv6) === 6) return true;
     if (host && (isIP(host) === 4 ||
         (host.length <= 253 && !/^[\d.]+$/.test(host) && host.replace(/\.$/, "").split(".").every((label) =>
-          /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label))))) return;
+          /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label))))) return true;
   }
-  throw new AppSharingError(400, "Enter a valid host:port (use brackets for IPv6).");
+  return false;
+}
+
+function validateHostPort(value: string): void {
+  if (!isHostPort(value)) throw new AppSharingError(400, "Enter a valid host:port (use brackets for IPv6).");
+}
+
+function validateSerial(value: string): void {
+  if ((typeof value === "string" && value.length <= 128 && value.startsWith("[") && isHostPort(value)) ||
+      matches(value, serialPattern)) return;
+  throw new AppSharingError(400, "Invalid device serial.");
 }
 
 function parseDevices(output: string): AdbDevice[] {
@@ -144,9 +159,9 @@ export function createAppSharing(runner: AppSharingRunner = defaultRunner): AppS
     }
   }
 
-  async function adbCommand(args: string[], message: string): Promise<string> {
+  async function adbCommand(args: string[], message: string, input?: string): Promise<string> {
     try {
-      return await runner.execFile("adb", args);
+      return await runner.execFile("adb", args, input);
     } catch {
       throw new AppSharingError(503, message);
     }
@@ -162,7 +177,7 @@ export function createAppSharing(runner: AppSharingRunner = defaultRunner): AppS
       return { adbAvailable, ...scrcpy, devices, windows: listWindows() };
     },
     async listApps(serial) {
-      if (!matches(serial, serialPattern)) throw new AppSharingError(400, "Invalid device serial.");
+      validateSerial(serial);
       try {
         const output = await runner.execFile("adb", ["-s", serial, "shell", "cmd", "package", "query-activities",
           "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER"]);
@@ -178,8 +193,8 @@ export function createAppSharing(runner: AppSharingRunner = defaultRunner): AppS
       validateHostPort(hostPort);
       if (!matches(code, /^\d{6}$/)) throw new AppSharingError(400, "Enter the six-digit pairing code.");
       const message = "ADB could not pair. Check the phone's pairing address and code.";
-      const output = await adbCommand(["pair", hostPort, code], message);
-      if (!/^Successfully paired to /m.test(output)) throw new AppSharingError(503, message);
+      const output = await adbCommand(["pair", hostPort], message, `${code}\n`);
+      if (!/^(?:Enter pairing code: )?Successfully paired to /m.test(output)) throw new AppSharingError(503, message);
       return "Phone paired.";
     },
     async connectWireless(hostPort) {
@@ -190,7 +205,7 @@ export function createAppSharing(runner: AppSharingRunner = defaultRunner): AppS
       return "Phone connected.";
     },
     async openWindow({ serial, packageName, appName, displaySize }) {
-      if (!matches(serial, serialPattern)) throw new AppSharingError(400, "Invalid device serial.");
+      validateSerial(serial);
       if (packageName !== undefined && !matches(packageName, packagePattern)) throw new AppSharingError(400, "Invalid package name.");
       if (displaySize !== undefined && !matches(displaySize, sizePattern)) throw new AppSharingError(400, "Invalid display size.");
       if (appName !== undefined && typeof appName !== "string") throw new AppSharingError(400, "Invalid app name.");
@@ -199,6 +214,13 @@ export function createAppSharing(runner: AppSharingRunner = defaultRunner): AppS
       if (generation !== startedIn) throw new AppSharingError(503, "App windows are closing.");
       if (!scrcpyAvailable) throw new AppSharingError(503, "Install scrcpy to open a phone window.");
       if (packageName && !supportsAppWindows) throw new AppSharingError(503, "App windows require scrcpy 3.0 or newer.");
+      if (packageName) {
+        const message = "Could not check the Android version. Check that the phone is connected and has authorized debugging.";
+        const sdk = (await adbCommand(["-s", serial, "shell", "getprop", "ro.build.version.sdk"], message)).trim();
+        if (generation !== startedIn) throw new AppSharingError(503, "App windows are closing.");
+        if (!/^\d+$/.test(sdk)) throw new AppSharingError(503, message);
+        if (Number(sdk) < 29) throw new AppSharingError(503, "App windows require Android 10 or newer. You can still mirror the phone screen.");
+      }
       const name = appName?.trim() || (packageName ? appLabel(packageName) : "Phone screen");
       const title = `--window-title=${name}`;
       const args = packageName ?

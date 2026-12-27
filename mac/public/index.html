@@ -112,7 +112,7 @@
             </div>
           </details>
           <div class="app-controls">
-            <label>Phone for app windows <select id="appPhone" disabled><option value="">No authorized phone</option></select></label>
+            <label>Phone for app windows <select id="appPhone" disabled><option value="">No phone connected</option></select></label>
             <div><button type="button" id="mirrorPhone" disabled>Mirror phone screen</button></div>
             <label>Search apps <input id="appSearch" type="search" disabled></label>
           </div>
@@ -276,7 +276,7 @@
           return option;
         });
         picker.disabled = !options.length;
-        picker.replaceChildren(...(options.length ? options : [create('option', 'No authorized phone')]));
+        picker.replaceChildren(...(options.length ? options : [new Option('No phone connected', '')]));
         picker.value = options.some(({ value }) => value === previous) ? previous : options[0]?.value || '';
         await loadApps();
       } catch (error) {

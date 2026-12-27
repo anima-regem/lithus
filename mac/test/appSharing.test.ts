@@ -14,11 +14,13 @@ class Mirror extends EventEmitter {
 
 function fixture(outputs: Record<string, string | Error> = {}) {
   const execs: string[][] = [];
+  const inputs: string[] = [];
   const spawns: string[][] = [];
   const children: Mirror[] = [];
   const controller = createAppSharing({
-    async execFile(file, args) {
+    async execFile(file, args, input) {
       execs.push([file, ...args]);
+      if (input !== undefined) inputs.push(input);
       const result = outputs[[file, ...args].join(" ")];
       if (result instanceof Error) throw result;
       if (result === undefined) throw new Error("Command unavailable");
@@ -33,7 +35,7 @@ function fixture(outputs: Record<string, string | Error> = {}) {
   });
   const updates: AppWindow[][] = [];
   controller.onWindowsChange((windows) => updates.push(windows));
-  return { controller, execs, spawns, children, updates };
+  return { controller, execs, inputs, spawns, children, updates };
 }
 
 const serial = "emulator-5554";
@@ -41,6 +43,7 @@ const app = "com.example.note_pad";
 const version = "scrcpy --version";
 const launcher = `adb -s ${serial} shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`;
 const packages = `adb -s ${serial} shell pm list packages -3`;
+const sdkVersion = `adb -s ${serial} shell getprop ro.build.version.sdk`;
 const errorStatus = (status: number) => (error: unknown) => error instanceof AppSharingError && error.status === status;
 
 test("app sharing does not start tools or poll until explicitly requested", () => {
@@ -100,9 +103,9 @@ test("lists sorted unique apps, falling back to third-party packages on empty ou
   await assert.rejects(fixture().controller.listApps(serial), errorStatus(503));
 });
 
-test("validates wireless endpoints and treats ADB failure output as an error", async () => {
-  const { controller, execs } = fixture({
-    "adb pair [2001:db8::1]:37777 012345": "Successfully paired to [2001:db8::1]:37777",
+test("validates wireless endpoints, pairs via stdin, and treats ADB failure output as an error", async () => {
+  const { controller, execs, inputs } = fixture({
+    "adb pair [2001:db8::1]:37777": "Enter pairing code: Successfully paired to [2001:db8::1]:37777",
     "adb connect pixel.local:65535": "already connected to pixel.local:65535",
     "adb connect 192.0.2.1:1": "failed to connect to 192.0.2.1:1",
   });
@@ -117,14 +120,15 @@ test("validates wireless endpoints and treats ADB failure output as an error", a
     await assert.rejects(controller.pairWireless("pixel.local:1", code), errorStatus(400));
   }
   assert.deepEqual(execs, [
-    ["adb", "pair", "[2001:db8::1]:37777", "012345"], ["adb", "connect", "pixel.local:65535"],
+    ["adb", "pair", "[2001:db8::1]:37777"], ["adb", "connect", "pixel.local:65535"],
     ["adb", "connect", "192.0.2.1:1"],
   ]);
+  assert.deepEqual(inputs, ["012345\n"]);
 });
 
 test("rejects invalid window options before executing tools", async () => {
   const { controller, execs } = fixture();
-  for (const invalid of ["", "shell && echo", "device\n", "a".repeat(129)]) {
+  for (const invalid of ["", "shell && echo", "device\n", "a".repeat(129), "[fake]:5555", "[::1]:99999"]) {
     await assert.rejects(controller.listApps(invalid), errorStatus(400));
     await assert.rejects(controller.openWindow({ serial: invalid }), errorStatus(400));
   }
@@ -138,7 +142,7 @@ test("rejects invalid window options before executing tools", async () => {
 });
 
 test("opens separate app and mirror windows, then handles close, exit and process error", async () => {
-  const { controller, spawns, children, updates } = fixture({ [version]: "scrcpy 3.0" });
+  const { controller, spawns, children, updates } = fixture({ [version]: "scrcpy 3.0", [sdkVersion]: "35\n" });
   const name = "My notes; not a shell command";
   const first = await controller.openWindow({ serial, packageName: app, appName: name, displaySize: "800x1200/240" });
   const mirror = await controller.openWindow({ serial });
@@ -175,6 +179,32 @@ test("requires scrcpy 3+ for app windows but supports older full-screen mirrorin
   await assert.rejects(fixture().controller.openWindow({ serial }), /Install scrcpy/);
 });
 
+test("supports bracketed IPv6 device serials for listing and both types of windows", async () => {
+  const ipv6 = "[fe80::1]:5555";
+  const { controller, spawns } = fixture({
+    [version]: "scrcpy 5.2",
+    [launcher.replace(serial, ipv6)]: `${app}/.Main`,
+    [sdkVersion.replace(serial, ipv6)]: "29",
+  });
+  assert.deepEqual(await controller.listApps(ipv6), [{ packageName: app, label: "Note pad" }]);
+  await controller.openWindow({ serial: ipv6, packageName: app });
+  await controller.openWindow({ serial: ipv6 });
+  assert.deepEqual(spawns.map((args) => args.slice(0, 3)), [["scrcpy", "-s", ipv6], ["scrcpy", "-s", ipv6]]);
+});
+
+test("checks Android API level for app windows only and preserves full mirroring on older devices", async () => {
+  const { controller, execs, spawns } = fixture({ [version]: "scrcpy 5.2", [sdkVersion]: "28" });
+  await assert.rejects(controller.openWindow({ serial, packageName: app }), /Android 10 or newer/);
+  assert.deepEqual(spawns, []);
+  await controller.openWindow({ serial });
+  assert.deepEqual(execs.map((args) => args.join(" ")), [version, sdkVersion, version]);
+  for (const response of ["", "unknown", new Error("ADB disconnected")]) {
+    const check = fixture({ [version]: "scrcpy 5.2", [sdkVersion]: response });
+    await assert.rejects(check.controller.openWindow({ serial, packageName: app }), /Could not check the Android version/);
+    assert.deepEqual(check.spawns, []);
+  }
+});
+
 test("does not track failed or in-flight spawns during shutdown", async () => {
   const failed = createAppSharing({
     execFile: async () => "scrcpy 3.3.4",
@@ -191,4 +221,20 @@ test("does not track failed or in-flight spawns during shutdown", async () => {
   controller.closeAll();
   versionReady("scrcpy 3.3.4");
   await assert.rejects(opening, /closing/);
+
+  let beginCheck: (version: string) => void = () => {};
+  let sdkReady: () => void = () => {};
+  const checking = new Promise<void>((resolve) => { sdkReady = resolve; });
+  const interrupted = createAppSharing({
+    execFile: (tool) => tool === "scrcpy" ? Promise.resolve("scrcpy 5.2") : new Promise((resolve) => {
+      beginCheck = resolve;
+      sdkReady();
+    }),
+    spawn: () => assert.fail("a closing controller must not spawn scrcpy"),
+  });
+  const appOpening = interrupted.openWindow({ serial, packageName: app });
+  await checking;
+  interrupted.closeAll();
+  beginCheck("35");
+  await assert.rejects(appOpening, /closing/);
 });

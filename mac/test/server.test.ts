@@ -351,7 +351,7 @@ test("app sharing routes are local and only access ADB on demand", async (t) => 
 test("broadcasts live app windows, seeds new dashboards, and terminates windows on shutdown", async (t) => {
   const signals: (string | number | undefined)[] = [];
   const controller = createAppSharing({
-    execFile: async () => "scrcpy 3.3.4",
+    execFile: async (tool) => tool === "scrcpy" ? "scrcpy 3.3.4" : "35",
     spawn: () => Object.assign(new EventEmitter(), {
       pid: 1234,
       kill: (signal?: string | number) => { signals.push(signal); return true; },

@@ -64,8 +64,8 @@ and six-digit code, then connect to the separate address on the main Wireless
 debugging screen.
 
 In **App windows**, click **Check phone**, select the authorized device, then
-search for an Android app and choose **Open in window**. With scrcpy 3.0 or
-newer, the app opens on its own virtual display and you can use it with the
+search for an Android app and choose **Open in window**. With Android 10+
+and scrcpy 3.0+, the app opens on its own virtual display and you can use it with the
 Mac keyboard and mouse. You can also open an app from a notification on the
 selected phone, or choose **Mirror phone screen** to control its main display.
 Some Android apps and devices restrict what can appear on a virtual display.
