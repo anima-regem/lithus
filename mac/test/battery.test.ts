@@ -38,6 +38,17 @@ test("uses Android on-battery realtime and only Lithus's UID in the power sectio
   assert.equal(numeric.meetsGoal, false);
 });
 
+test("reads Android 16 power rows aligned with the section heading", () => {
+  const output = report.replace(/^    (Capacity:|UID )/gm, "  $1")
+    .replace("\n\n  All kernel wake locks:", "\n  All kernel wake locks:");
+  const reading = parseBatteryStats(output, { uid: 10173 });
+  assert.equal(reading.status, "ok");
+  assert.equal(reading.capacityMah, 4800);
+  assert.equal(reading.estimatedMah, 20.3);
+  const withoutEstimate = output.replace(/^  UID u0a173:.*\n/m, "");
+  assert.equal(parseBatteryStats(withoutEstimate, { uid: 10173 }).status, "missing_data");
+});
+
 test("short, reset and missing readings never have a percentage", () => {
   const cases = [
     [report.replace("2d 3h 4m 5s 678ms", "14m 59s 999ms"), { uid: 10173 }, "too_short"],

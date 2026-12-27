@@ -79,10 +79,11 @@ export function parseBatteryStats(output: string, {
     if (content === "Estimated power use (mAh):") {
       powerIndent = line.length - line.trimStart().length;
     } else if (powerIndent !== undefined) {
-      if (!content || line.length - line.trimStart().length <= powerIndent) break;
       const capacity = /^Capacity:[ \t]+([^,\s]+)/.exec(content);
-      if (capacity) capacityMah = number(capacity[1]);
       const consumer = /^Uid[ \t]+(\w+):[ \t]+([^,\s(]+)/i.exec(content);
+      const indent = line.length - line.trimStart().length;
+      if (!content || indent < powerIndent || (indent === powerIndent && !capacity && !consumer)) break;
+      if (capacity) capacityMah = number(capacity[1]);
       if (consumer && uid !== undefined && (consumer[1] === uid.toString() || consumer[1] === formattedUid)) {
         readingUid = consumer[1];
         estimatedMah = number(consumer[2]);
