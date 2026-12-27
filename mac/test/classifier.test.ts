@@ -43,6 +43,16 @@ test("accepts year-shaped verification codes unless they appear in date or copyr
   }
 });
 
+test("skips dotted dates and copyright year ranges in OTP messages", () => {
+  for (const text of ["Verification code (31.12.2026): 482716",
+    "© 2020-2026 Acme. Your verification code is 482716"]) {
+    assert.deepEqual(classifyNotification(sample({ text })), { category: "otp", otpCode: "482716" }, text);
+  }
+  for (const text of ["Verification code (31.12.2026)", "Verification notice. Copyright 2020 – 2026 Acme."]) {
+    assert.deepEqual(classifyNotification(sample({ text })), { category: "other" }, text);
+  }
+});
+
 test("ignores masked phone numbers and phone suffixes in OTP messages", () => {
   for (const text of ["We sent a verification code to your phone ending in 1234",
     "Code sent to the number that ends in 1234", "Code sent to **** 1234", "Code sent to xxx-1234",
