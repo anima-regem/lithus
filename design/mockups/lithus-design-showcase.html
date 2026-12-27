@@ -175,7 +175,7 @@ h1,h2,h3,p{margin:0}
 .app-icon{width:22px;height:22px;object-fit:contain;display:block;flex:none}
 .navitem .app-icon{width:17px;height:17px}
 @supports not (backdrop-filter:blur(1px)){.rim,.demo-dialog{background:var(--card)}}
-@media(prefers-reduced-transparency:reduce){.rim,.demo-dialog,.mac,.phone,.btn,.tabs,.mode{background:var(--card);backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce){.rim,.demo-dialog,.mac,.phone,.btn:not(.primary),.tabs,.mode{background:var(--card);backdrop-filter:none}}
 @media(max-width:1100px){.page{padding-inline:24px}.devices{gap:17px;grid-template-columns:minmax(0,1fr) 310px}.macbody{grid-template-columns:142px minmax(0,1fr)}.inbox{padding-inline:13px}}
 @media(max-width:880px){.devices{grid-template-columns:1fr;justify-items:center}.device{width:100%}.device.mobile{max-width:350px}.swatches{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:560px){.page{padding:0 12px 18px}.mast{grid-template-columns:1fr auto;gap:6px;padding:6px 0}.mast .tabs{grid-row:2;grid-column:1/-1;width:max-content;max-width:100%;flex-wrap:wrap}.mast .mode{grid-row:1;grid-column:2}.plate{padding-top:15px}.macbody{grid-template-columns:minmax(0,1fr)}.sidebar{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sidebar>.sidegroup[aria-label]{display:none}.sidebar .side-foot{margin:0}.brandgrid,.material-samples{grid-template-columns:1fr}.type-sample{flex-wrap:wrap}.sizes{gap:8px}.spot .code{font-size:22px}.notice time{display:none}}
