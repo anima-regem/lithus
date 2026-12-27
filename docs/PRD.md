@@ -1,15 +1,15 @@
 # Lithus — Product Requirements Document (PRD)
 
 **Version:** 0.1  
-**Status:** Draft (aligned with v0.1 implementation)  
+**Status:** Aligned with v0.1 implementation (`dcd1d61`)  
 **Repository:** https://github.com/anima-regem/lithus  
-**License:** Open Source  
+**License:** MIT  
 
 ---
 
 ## 1. Overview & Vision
 
-**Lithus** is an open-source, local-first utility that mirrors Android phone notifications—especially one-time passwords (OTPs), missed calls, and messages—directly to a MacBook over the local Wi-Fi network.
+**Lithus** is an open-source, local-first utility that mirrors Android phone notifications—especially one-time passwords (OTPs), missed calls, and messages—directly to a MacBook over encrypted local Wi-Fi.
 
 The goal is zero-friction visibility into time-sensitive phone events while working on a Mac, without relying on cloud relays, third-party accounts, or heavy multi-purpose device suites.
 
@@ -26,7 +26,7 @@ Existing alternatives each carry trade-offs:
 | **AirDroid / Pushbullet** | Proprietary, account-gated, cloud-relayed, and freemium-limited. |
 | **Google Messages for Web** | Limited to SMS/RCS only; misses WhatsApp, banking apps, dialer missed calls, and other app notifications. |
 
-**Lithus** fills the gap: a lightweight, open-source, LAN-only notification bridge built around the highest-value desktop interruptions (OTPs and missed calls) with automatic OTP clipboard copy and a minimal local dashboard.
+**Lithus** fills the gap: a lightweight, open-source, LAN-only encrypted notification bridge built around the highest-value desktop interruptions (OTPs and missed calls) with automatic OTP clipboard copy and a minimal local dashboard.
 
 ## 3. Target Users & Core Use Cases
 
@@ -36,45 +36,51 @@ Existing alternatives each carry trade-offs:
 1. **Instant OTP entry:** An OTP arrives via SMS, WhatsApp, or an authenticator/banking app. Lithus detects the code, displays a macOS Notification Center alert, and automatically copies the code to the Mac clipboard so the user can press `Cmd+V`.
 2. **Missed call awareness:** A call is missed while the phone is face-down or in another room. Lithus surfaces a missed-call alert on the MacBook immediately.
 3. **Message & general notification triage:** Incoming messages (WhatsApp, Signal, Telegram, Messages, Slack, Discord, Teams, etc.) and other app notifications appear in a live local feed, with per-app mute controls to silence noisy apps.
-4. **Fast, private setup:** Pair a phone by scanning a QR code on the Mac's local dashboard—no accounts, no cloud servers, no persistent notification history on disk.
+4. **Fast, private setup:** Pair a phone by scanning a QR code (or pasting the pairing URI) from the Mac's local dashboard—no accounts, no cloud servers, no persistent notification history on disk.
 
 ## 4. Functional Requirements (v0.1 MVP)
 
 ### 4.1 Mac Companion (`mac/`)
-- **One-click launch:** Double-clicking `mac/start-mac.command` (or running from Terminal) installs dependencies, compiles, starts the local server on port `8765`, and opens the local dashboard at `http://localhost:8765`.
+- **One-click launch:** Double-clicking `mac/start-mac.command` (or running from Terminal) installs dependencies, compiles, starts the TLS LAN listener (`:8765`) and loopback dashboard (`127.0.0.1:8766`), and opens the dashboard at `http://127.0.0.1:8766`.
 - **Native macOS notifications:** Deliver incoming notifications to macOS Notification Center with optional default notification sound.
 - **Automatic OTP extraction & clipboard copy:** Detect 4–8 digit OTP codes in notifications containing verification context (excluding years, currency amounts, and phone numbers) and copy the code to the macOS clipboard when `autoCopyOtp` is enabled.
 - **Notification categorization:** Classify notifications into four categories—`otp`, `missed_call`, `message`, and `other`—for clear visual treatment in the dashboard.
-- **Local web dashboard:**
+- **Local web dashboard (`127.0.0.1:8766`):**
   - Display live notification feed (in-memory, up to 200 most recent entries, clearable).
-  - Show pairing QR code (`lithus://<lanIp>:<port>?token=<token>`) and manual connection details.
+  - Show pairing QR code (`lithus://<lanIp>:<port>?key=<key>&pin=<pin>`) and manual connection details.
   - Show currently connected Android devices.
-  - Provide controls for `autoCopyOtp`, `soundEnabled`, per-app muting (`mutedApps`), and pairing token regeneration.
+  - Provide controls for `autoCopyOtp`, `soundEnabled`, per-app muting (`mutedApps`), and pairing key regeneration.
   - Provide built-in **Send Test OTP** and **Send Test Missed Call** actions so users can verify notifications and clipboard copy without a phone.
 - **Linux fallback:** Run the same local dashboard and deliver desktop notifications via `notify-send` when available (macOS clipboard and Notification Center features require macOS).
 
 ### 4.2 Android Companion (`android/`)
-- **Notification capture:** Use Android's `NotificationListenerService` to read incoming notifications (app name, package name, title, text, timestamp) after explicit user permission.
-- **Pairing:** Scan the Mac dashboard's QR code (`lithus://` URI) or enter host, port, and token manually.
-- **Reliable LAN delivery:** Maintain a persistent WebSocket connection (`/ws/device`) with heartbeat (`ping`/`pong`) and support HTTP fallback (`POST /api/notify`) when needed.
-- **Local filtering:** Allow users to choose which apps forward notifications to the Mac.
+- **Notification capture:** Use Android's `NotificationListenerService` to read incoming notifications (app name, package name, title, text, timestamp) after explicit user permission, excluding ongoing, foreground-service, group summary, and Lithus notifications.
+- **Pairing:** Open the Mac dashboard's QR code (`lithus://` URI), paste the URI, or enter IP, port, pairing key, and certificate pin manually.
+- **Encrypted LAN delivery:** Verify the pinned Mac TLS certificate, authenticate via HMAC-SHA256 challenge-response, and send AES-256-GCM encrypted WebSocket frames (`/ws/device`) with `ping`/`pong` keepalive and encrypted HTTPS fallback (`POST /api/notify`). No plaintext fallback.
+- **Local filtering & test controls:** Allow users to toggle forwarding and send test notifications to verify the paired connection.
 
 ## 5. Non-Functional Requirements
 
 - **Latency:** Sub-second notification delivery from Android to Mac on a local Wi-Fi network.
 - **Privacy & Local-First:**
   - Zero cloud relay, zero telemetry, zero user accounts.
-  - Notification feed is stored strictly in memory and discarded when the Mac companion stops.
-  - Dashboard and management APIs are bound to loopback-only access (`localhost` / `127.0.0.1` / `::1`) with Host/Origin validation and a strict Content Security Policy.
-- **Security (v0.1 baseline):**
-  - 128-bit random hex pairing token stored in `~/.lithus/config.json` (`0600` file permissions, `0700` directory).
-  - Constant-time token comparison (`timingSafeEqual`); regenerating the token immediately disconnects all paired devices.
-  - **Phone-to-Mac LAN encryption (in progress for v0.1):** Encryption between the Android phone and Mac companion is in scope for v0.1 and currently being implemented; exact protocol details will be documented once finalized. Until it lands, use Lithus only on trusted private networks and do not expose its port to the internet.
+  - Notification feed is stored strictly in memory and discarded when the Mac companion stops; the phone does not backfill or persist notifications while offline.
+  - Dashboard and management APIs listen strictly on loopback (`127.0.0.1:8766`) with Host/Origin validation and a strict Content Security Policy.
+- **Security (v0.1):**
+  - **Pinned TLS 1.2+:** LAN listener on port `8765` uses a locally generated RSA-2048 X.509 certificate (`~/.lithus/identity.pem`, mode `0600`); Android enforces the SHA-256 DER certificate pin from pairing before sending application data.
+  - **Mutual authentication & replay-protected encryption:** 256-bit random pairing key (`~/.lithus/config.json`, mode `0600`, dir `0700`), never sent in URLs or headers; HMAC-SHA256 challenge-response handshake; AES-256-GCM encrypted frames with strictly increasing sequence counters (WebSocket) or 60-second clock window + nonce deduplication (HTTPS); no plaintext fallback.
+  - **Instant revocation:** Regenerating the pairing key immediately disconnects all paired devices (`4001`).
+  - Designed for local networks, not public internet exposure.
 - **Compatibility:**
-  - Mac Companion: macOS with Node.js 20+ (Linux supported for dashboard + `notify-send`).
-  - Android Companion: Android 8.0 (API 26) or newer.
+  - Mac Companion: macOS with Node.js 20+ and `openssl` (Linux supported for dashboard + `notify-send`).
+  - Android Companion: Android 8.0 (API 26) or newer (built with JDK 17 / Android SDK 35).
 
-## 6. Non-Goals (v0.1)
+## 6. Known Gaps & Verification Status (v0.1)
+
+- **macOS encrypted traffic verification:** Encrypted LAN traffic has not yet been tested end-to-end on a real MacBook.
+- **Android 15+ OTP access:** Android may redact sensitive notification content (including OTPs) on Android 15+; handling for Android 15+ OTP access is still in progress.
+
+## 7. Non-Goals (v0.1)
 
 - Cloud relay or notification forwarding over cellular / remote networks.
 - iOS support.
@@ -82,17 +88,18 @@ Existing alternatives each carry trade-offs:
 - File transfer, media controls, or remote mouse/keyboard input.
 - Persistent notification history or search across restarts.
 
-## 7. Roadmap
+## 8. Roadmap
 
 | Phase | Scope |
 |---|---|
-| **v0.1 (Current)** | LAN WebSocket + HTTP ingest, phone-to-Mac LAN encryption *(in progress)*, OTP extraction & auto-copy, missed call / message / other classification, Mac local dashboard + Notification Center, QR pairing, Android `NotificationListenerService` app. |
+| **v0.1 (Current)** | Pinned TLS + AES-256-GCM encrypted LAN WebSocket & HTTPS ingest, HMAC-SHA256 challenge-response, OTP extraction & auto-copy, missed call / message / other classification, loopback Mac dashboard (`127.0.0.1:8766`) + Notification Center, QR pairing, Android `NotificationListenerService` app (Android 15+ OTP access in progress). |
 | **v0.2** | mDNS/Bonjour auto-discovery, native macOS menu bar app (no browser tab required). |
 | **v0.3** | Two-way notification dismissal, inline quick reply for messaging apps, customizable OTP rules and per-category sound/mute preferences. |
 
-## 8. Success Criteria (v0.1)
+## 9. Success Criteria (v0.1)
 
 - A user can start the Mac companion in under 2 minutes and verify Test OTP + Test Missed Call alerts locally.
-- Pairing an Android phone via QR code takes under 15 seconds on the same Wi-Fi network.
+- Pairing an Android phone via QR code or pairing URI takes under 15 seconds on the same Wi-Fi network.
+- All phone-to-Mac traffic is encrypted with pinned TLS and AES-256-GCM; unauthenticated, cleartext, tampered, or replayed traffic is rejected.
 - Real OTPs from SMS/apps are detected accurately without false positives on years, prices, or phone numbers, and are immediately pasteable on Mac.
-- All Mac companion unit and integration tests (`npm test`) pass cleanly.
+- All Mac companion (`npm test`) and Android unit tests pass cleanly.
